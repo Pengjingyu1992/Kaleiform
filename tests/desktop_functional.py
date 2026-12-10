@@ -401,6 +401,8 @@ def run(call, w):
 
     checks.extend(trace_matrix(c, w))
     checks.extend(jpeg_matrix(c, w))
+    for name, run_pressure in pressure_cases(c):
+        check(name, run_pressure)
     (w / "functional-results.json").write_text(
         json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -416,6 +418,93 @@ def run(call, w):
         )
     return checks
 
+
+def pressure_cases(c):
+    """Use the native UI process; timings include dispatch and are not GPU FPS claims."""
+    def snapshot():
+        return c.cmd("document.serialize")["dataBase64"]
+
+    def timed(samples, label, budget, operation):
+        start = time.monotonic()
+        result = operation()
+        elapsed = round(time.monotonic() - start, 3)
+        samples.append({"operation": label, "seconds": elapsed, "budget": budget})
+        assert elapsed < budget, samples[-1]
+        return result
+
+    def dense():
+        c.cmd("file.new", {"width": 4096, "height": 4096, "colorMode": "cmyk"})
+        ids = []
+        for row in range(24):
+            y = 14 + row * 30
+            steps = "".join(f"L{x * 3 + 20} {y + (x % 2) * 3}" for x in range(1, 256))
+            ids.append(c.cmd("path.create", {"d": f"M20 {y}{steps}L785 {y + 12}L20 {y + 12}Z"})["id"])
+        c.cmd("select.set", {"ids": ids})
+        original = snapshot()
+        s = []
+        for amount in (0.25, 0.5, 1.0):
+            timed(s, f"smooth {amount:.0%}", 10, lambda: c.cmd("path.smoothSelection", {"amount": amount, "round": True}))
+            assert snapshot() != original, "Smoothing must visibly change the stepped contour"
+            timed(s, "undo smoothing", 4, lambda: c.cmd("edit.undo"))
+            assert snapshot() == original, "Smoothing undo did not restore the exact native document"
+        for i in range(8):
+            timed(s, "translate", 4, lambda: c.cmd("object.move", {"dx": i + 1, "dy": -3}))
+            assert snapshot() != original, "Translation did not move the selected paths"
+            timed(s, "undo translation", 4, lambda: c.cmd("edit.undo"))
+            assert snapshot() == original, "Translation undo did not restore the exact native document"
+        assert c.cmd("file.info")["colorMode"] == "cmyk"
+        return {"sourcePaths": len(ids), "sourceAnchors": len(ids) * 258, "measurements": s}
+
+    def trace():
+        width = height = 768
+        colors = (b"\xff\x35\x50", b"\x43\xe6\x7a", b"\x31\x5a\xf8", b"\xf9\xda\x19",
+                  b"\x2b\x29\x23", b"\xe2\x57\xf3", b"\x02\xc8\xed", b"\xe9\x8b\x29")
+        pixels = bytearray()
+        for y in range(height):
+            pixels.append(0)
+            for x in range(width):
+                band = (x + (y // 6) % 17) // 96
+                pixels.extend(colors[band % len(colors)] + b"\xff")
+
+        def chunk(name, data):
+            return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+        image = (b"\x89PNG\r\n\x1a\n" +
+                 chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) +
+                 chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+        c.cmd("file.new", {"width": width, "height": height})
+        image_id = c.cmd("file.place", {"name": "synthetic-eight-bands.png", "at": [384, 384],
+                                       "dataBase64": base64.b64encode(image).decode()})["ids"][0]
+        original = snapshot()
+        s = []
+        counts = {}
+        for smooth in (0, 50, 100):
+            result = timed(s, f"trace {smooth}%", 30, lambda: c.cmd(
+                "imageTrace.make", {"id": image_id, "params": {
+                    "mode": "color", "method": "abutting", "colors": 8, "smoothing": smooth}}))
+            assert result["paths"] >= 8 and result["anchors"] > 0, result
+            counts[str(smooth)] = {"paths": result["paths"], "anchors": result["anchors"]}
+            c.cmd("edit.undo")
+            assert snapshot() == original, "Trace undo altered the placed source image"
+        return {"inputPixels": width * height, "measurements": s, "outputs": counts}
+
+    def multiple_documents():
+        s, documents = [], []
+        for mode in ("rgb", "cmyk", "rgb"):
+            c.cmd("file.new", {"width": 4096, "height": 4096, "colorMode": mode})
+            c.cmd("shape.rectangle", {"x": 8, "y": 8, "width": 640, "height": 480})
+            index = len(c.call("ui.inspect")["documents"]) - 1
+            documents.append((index, mode, snapshot()))
+        for _ in range(4):
+            for index, mode, native in reversed(documents):
+                timed(s, "activate 4096-square document", 5, lambda: c.cmd("document.activate", {"index": index}))
+                assert c.cmd("file.info")["colorMode"] == mode
+                assert snapshot() == native, "Document tab switch changed another document's content"
+        return {"documents": len(documents), "canvas": [4096, 4096], "measurements": s}
+
+    return [("pressure: 6192-anchor smoothing and transform undo", dense),
+            ("pressure: eight-color tracing at 0/50/100 percent", trace),
+            ("pressure: repeated 4096-square document switching", multiple_documents)]
 
 def png_pixel(path, x, y):
     """Independently inspect one RGB/RGBA PNG pixel using the public PNG filter rules."""
