@@ -10,6 +10,8 @@
 
 ## 截图
 
+以下截图在 macOS 上从正式安装的预览 26 原生窗口直接截取，保留实际标题栏、控件和窗口圆角，不加外框。
+
 [启动页](images/kaleiform-home.png) · [深色工作区](images/kaleiform-interface.png) · [浅色工作区](images/kaleiform-interface-light.png) · [新建文件](images/kaleiform-new-document.png)
 
 ## 安装与隐私
