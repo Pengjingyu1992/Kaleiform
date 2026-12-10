@@ -4,6 +4,8 @@ import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 import unittest
 import zipfile
 
@@ -61,6 +63,21 @@ class PublicationBoundaries(unittest.TestCase):
         self.assertEqual(payload['target_commitish'], self.request['source_sha'])
         self.assertTrue(payload['prerelease'])
         self.assertEqual(payload['make_latest'], 'false')
+
+    def test_release_notes_follow_pinned_source_not_current_worktree(self):
+        runs = {"CI": {"html_url": "https://example.invalid/ci"}}
+        with patch.object(publish.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="Matched notes")) as git:
+            notes = publish.release_notes(self.request["version"], self.request["source_sha"], runs)
+        self.assertIn("Matched notes", notes)
+        self.assertIn("https://example.invalid/ci", notes)
+        self.assertEqual(git.call_args.args[0], ["git", "show", "a" * 40 + ":docs/release-desktop-1.2.3-preview.1.md"])
+
+    def test_old_release_no_longer_inherits_unrelated_qa_claims(self):
+        with patch.object(publish.subprocess, "run", return_value=SimpleNamespace(returncode=128, stdout="")):
+            notes = publish.release_notes(self.request["version"], self.request["source_sha"], {})
+        self.assertNotIn("414", notes)
+        self.assertIn("MSI", notes)
+        self.assertIn("AppImage", notes)
 
     def test_existing_asset_can_only_be_reused_byte_for_byte(self):
         with tempfile.TemporaryDirectory() as temporary:

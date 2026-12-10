@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import runpy
+import xml.etree.ElementTree as ET
 
 
 def progress(message):
@@ -92,6 +93,40 @@ def png(path, expected=None):
     assert min(size) > 0 and (expected is None or size == expected), size
 
 
+
+def preview26_cli(cli, work, env):
+    """Verify latest shared editing paths using the shipped CLI, not a mock."""
+    def run_cli(*steps):
+        output = subprocess.check_output([str(cli), "run", *steps], text=True, encoding="utf-8",
+                                         env=env, cwd=work, timeout=90)
+        return [json.loads(line) for line in output.splitlines() if line.strip()]
+
+    cmyk = work / "preview26-cmyk.vectorcraft"
+    original, smooth, undone = (work / f"preview26-{step}.svg" for step in ("original", "smooth", "undone"))
+    before_after = run_cli(
+        "--cmd", "file.new", "--params", '{"width":240,"height":120,"colorMode":"cmyk"}',
+        "--cmd", "path.create", "--params", '{"d":"M20 20L30 20L30 30L40 30L40 40L50 40L50 50L65 50L65 10L20 10Z"}',
+        "--cmd", "path.create", "--params", '{"d":"M65 50L50 50L50 40L40 40L40 30L30 30L30 20L20 20L20 70L65 70Z"}',
+        "--cmd", "select.all", "--export", str(original),
+        "--cmd", "path.smoothSelection", "--params", '{"amount":1,"round":true}',
+        "--export", str(smooth),
+        "--cmd", "edit.undo", "--export", str(undone),
+        "--export", str(cmyk),
+    )
+
+    def paths(source):
+        return [node.attrib["d"] for node in ET.parse(source).iter()
+                if node.tag.rsplit("}", 1)[-1] == "path" and "d" in node.attrib]
+
+    assert len(paths(original)) == len(paths(smooth)) == 2
+    assert all("C" not in path.upper() for path in paths(original)), before_after
+    assert all("C" in path.upper() for path in paths(smooth)), before_after
+    assert paths(undone) == paths(original), "One undo must restore the straight-edge source paths"
+    result = run_cli("--in", str(cmyk), "--cmd", "file.info")[-1]
+    assert result["result"]["colorMode"] == "cmyk", result
+    print("CLI: rounded paths, one-step undo and native CMYK reopen passed", flush=True)
+
+
 def run(bindir, desktop, work, extended=False):
     suffix = ".exe" if os.name == "nt" else ""
     cli = bindir / f"vectorcraft-cli{suffix}"
@@ -118,6 +153,7 @@ def run(bindir, desktop, work, extended=False):
     info = json.loads(reopened.splitlines()[-1])
     assert info["result"]["artboards"][0]["width"] == 240, info
     print("CLI: draw, SVG/PNG/PDF export and native document reopen passed", flush=True)
+    preview26_cli(cli, work, runtime_env)
     if not desktop:
         return
     if sys.platform == "linux" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
