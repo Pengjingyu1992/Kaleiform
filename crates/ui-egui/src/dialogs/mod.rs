@@ -380,13 +380,15 @@ pub fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
     let mut discard = false;
     let heading = (spec.heading)(&d);
     let save_changes = d.kind == crate::unsaved::KIND;
-    modal::show(ctx, &heading, egui::Id::new(("dialog", d.kind.as_str())), -40.0, MARGIN, |ui| {
+    // At a high UI scale the short confirmation fits better in the centre, not against the top.
+    let offset = if save_changes && ctx.content_rect().height() < 300.0 { 0.0 } else { -40.0 };
+    modal::show(ctx, &heading, egui::Id::new(("dialog", d.kind.as_str())), offset, MARGIN, |ui| {
         // Never wider than the window (a large UI scale in a small window): the text wraps.
         let room = (ctx.content_rect().width() - 2.0 * (f32::from(MARGIN) + EDGE_GAP)).max(EDGE_GAP);
         ui.set_min_width(spec.min_width.min(room));
         ui.set_max_width(spec.max_width.map_or(room, |w| w.min(room)));
         modal::heading(ui, &heading);
-        ui.add_space(if save_changes { 6.0 } else { 12.0 });
+        ui.add_space(if save_changes { 4.0 } else { 12.0 });
         // Just opened: its first field takes the keyboard focus, as in the reference app (type a
         // value, press Enter). Only the body's fields can take it.
         if focus_first {
@@ -411,9 +413,9 @@ pub fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
             ui.data_mut(|m| m.remove::<bool>(focus_id));
         }
         if save_changes {
-            ui.add_space(6.0);
-            ui.separator();
             ui.add_space(4.0);
+            ui.separator();
+            ui.add_space(2.0);
         } else {
             ui.add_space(16.0);
         }

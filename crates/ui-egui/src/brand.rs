@@ -9,9 +9,9 @@ const LOGO_PNG: &[u8] = include_bytes!("../../../assets/app-icon/kaleiform-macos
 #[cfg(not(target_os = "macos"))]
 const LOGO_PNG: &[u8] = include_bytes!("../../../assets/app-icon/kaleiform-runtime.png");
 
-// Show the same macOS art used by the Dock. The icon's file-level safe margin is
-// not needed inside an already-spaced interface layout; leave room for its rounded corners.
-const UV_INSET: f32 = if cfg!(target_os = "macos") { 48.0 / 512.0 } else { 0.0 };
+// Both platform assets now use the same padded, rounded tile. Remove its file-level
+// safe margin inside the already-spaced app UI, leaving the rounded corners intact.
+const UV_INSET: f32 = 48.0 / 512.0;
 
 /// The icon's pixels (one transparent pixel if it couldn't be decoded, which a test rules out).
 fn decode() -> egui::ColorImage {
@@ -48,15 +48,12 @@ mod tests {
     use crate::VectorcraftApp;
 
     #[test]
-    fn the_logo_has_a_solid_center_and_the_expected_platform_margin() {
+    fn the_logo_has_a_solid_center_and_a_rounded_transparent_margin() {
         let img = decode();
         assert_eq!(img.size, [512, 512]);
-        assert_eq!(img.pixels[0].a(), if cfg!(target_os = "macos") { 0 } else { 255 });
-        #[cfg(target_os = "macos")]
-        {
-            assert_eq!(img.pixels[64 * 512 + 64].a(), 0, "rounded corner remains transparent");
-            assert_eq!(img.pixels[64 * 512 + 256].a(), 255, "top of the tile remains visible");
-        }
+        assert_eq!(img.pixels[0].a(), 0, "icon file retains its safe margin");
+        assert_eq!(img.pixels[64 * 512 + 64].a(), 0, "rounded corner remains transparent");
+        assert_eq!(img.pixels[64 * 512 + 256].a(), 255, "top of the tile remains visible");
         assert_eq!(img.pixels[170 * 512 + 256].a(), 255);
     }
 
