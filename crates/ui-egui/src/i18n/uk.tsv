@@ -3797,3 +3797,26 @@ axis	Both	Обидві
 @msg	native image drag is unavailable	системне перетягування зображень недоступне
 @msg	no PNG was generated	зображення PNG не створено
 @msg	no bounded image-transfer reader	немає засобу читання переданих зображень з обмеженням розміру
+
+	Not saved yet	Ще не збережено
+
+	Standard SVG saves the artwork, but not all editing data. Enable Preserve Editing Capabilities or save a native copy to keep it.	Стандартний SVG зберігає зображення, але не всі дані редагування. Щоб зберегти їх, увімкніть збереження можливостей редагування або збережіть копію в рідному форматі.
+
+@msg	Cumulative layer release would create too many objects. Use Sequence or smaller groups. Original layers are unchanged.	Накопичувальний розподіл створив би забагато об’єктів. Скористайтеся послідовним режимом або меншими групами. Початкові шари не змінено.
+
+@msg	Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.	Операцію з контурами зупинено: виділення надто складне. Спробуйте менші групи. Початкові контури не змінено.
+	Drag to preview smoothing. Enter applies it; Esc cancels.	Перетягніть повзунок для попереднього перегляду. Enter застосовує, Esc скасовує.
+	Select vector paths to smooth them with this slider.	Виберіть векторні контури, щоб згладити їх цим повзунком.
+@msg	Too many anchors for live smoothing. Select fewer paths.	Забагато опорних точок для згладжування в реальному часі. Виберіть менше контурів.
+
+	Follow System	Як у системі
+	Confirm SVG options to save {name}.	Підтвердьте параметри SVG, щоб зберегти {name}.
+	File moved or deleted: {name}	Файл переміщено або видалено: {name}
+	Locate File…	Знайти файл…
+	No recent items	Немає нещодавніх файлів
+	Project has unsaved changes	Проєкт має незбережені зміни
+	Remove from Recent Files	Вилучити зі списку нещодавніх файлів
+	Removed from Recent Files	Вилучено зі списку нещодавніх файлів
+	Save cancelled. The original file was not changed.	Збереження скасовано. Початковий файл не змінено.
+	Saved {path} with {count} note(s): {note}	Файл {path} збережено. Кількість приміток: {count}. {note}
+	Vector illustration	Векторна ілюстрація

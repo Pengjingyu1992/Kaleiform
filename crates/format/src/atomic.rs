@@ -37,9 +37,16 @@ fn resolve_link(path: &Path) -> io::Result<PathBuf> {
 /// A fresh hidden name beside `target` (the same folder, so the rename stays on one volume).
 fn temp_path(target: &Path) -> io::Result<PathBuf> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let name = target.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, format!("{}: not a file path", target.display())))?;
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    Ok(target.with_file_name(format!(".{}.{}-{n}.tmp", name.to_string_lossy(), std::process::id())))
+    target.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, format!("{}: not a file path", target.display())))?;
+    // A valid destination name may already use the filesystem's full name allowance.
+    // Use a short independent sibling name rather than appending to that destination.
+    loop {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let tmp = target.with_file_name(format!(".kaleiform-save-{:x}-{n:x}.tmp", std::process::id()));
+        if tmp != target {
+            return Ok(tmp);
+        }
+    }
 }
 
 /// The replacement keeps the replaced file's permissions (Unix; Windows files have none to keep
@@ -72,6 +79,28 @@ mod tests {
     /// The other files in `d` besides `keep`.
     fn leftovers(d: &Path, keep: &str) -> Vec<String> {
         std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).filter(|n| n != keep).collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_long_valid_filename_can_be_replaced_without_leftovers() {
+        let d = dir("long-name");
+        let name = format!("{}.svg", "x".repeat(251));
+        let path = d.join(&name);
+        std::fs::write(&path, b"original").unwrap();
+        write_atomic(&path, b"saved").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"saved");
+        assert!(leftovers(&d, &name).is_empty());
+        assert!(
+            write_atomic_with(&path, |f| {
+                f.write_all(b"partial")?;
+                Err(io::Error::other("synthetic failure"))
+            })
+            .is_err()
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"saved");
+        assert!(leftovers(&d, &name).is_empty());
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

@@ -336,6 +336,10 @@ pub struct UiState {
     /// File → Open Recent Files, most recent first.
     #[serde(default)]
     pub recent_files: Vec<String>,
+    #[serde(default)]
+    pub recent_sweep_epoch: u64,
+    #[serde(skip)]
+    pub recent_prefs_dirty: bool,
     /// Type → Recent Fonts, most recent first.
     #[serde(default)]
     pub recent_fonts: Vec<String>,
@@ -482,6 +486,12 @@ impl UiState {
         // One strip per group, of known tools (a hand-edited preferences file).
         let mut seen = std::collections::BTreeSet::new();
         self.floating_flyouts.retain_mut(|f| {
+            // Migrate only standard flyouts; leave manually customized strips as they are.
+            if f.tools == ["directSelection", "groupSelection"] {
+                f.tools = ["directSelection", "addAnchor", "deleteAnchor", "groupSelection"].map(str::to_string).to_vec();
+            } else if f.tools == ["pen", "addAnchor", "deleteAnchor", "anchorPoint"] {
+                f.tools = ["pen", "anchorPoint"].map(str::to_string).to_vec();
+            }
             f.tools.retain(|id| vectorcraft_tools::tool_info(id).is_some());
             f.tools.first().is_some_and(|k| seen.insert(k.clone()))
         });
@@ -535,6 +545,8 @@ impl Default for UiState {
             workspace: default_workspace(),
             custom_workspaces: vec![],
             recent_files: vec![],
+            recent_sweep_epoch: 0,
+            recent_prefs_dirty: false,
             recent_fonts: vec![],
             favorite_fonts: vec![],
             engine_prefs: Value::Null,

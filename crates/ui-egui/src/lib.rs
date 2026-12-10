@@ -276,6 +276,7 @@ pub struct Services {
 
 /// Cached canvas raster.
 pub struct CanvasCache {
+    pub(crate) smooth_slider: Option<(u64, i32)>,
     pub(crate) move_preview: Option<move_preview::Cache>,
     pub renderer: vectorcraft_render::Renderer,
     pub texture: Option<egui::TextureHandle>,
@@ -452,6 +453,7 @@ impl VectorcraftApp {
             views,
             services,
             canvas: CanvasCache {
+                smooth_slider: None,
                 move_preview: None,
                 renderer: vectorcraft_render::Renderer::new(),
                 texture: None,
@@ -570,6 +572,7 @@ impl VectorcraftApp {
 
     /// Run a UI or engine command by id. The single entry point for every frontend path.
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        canvas::finish_smooth_slider(self, false);
         self.session.materialize_deferred_move().map_err(|e| e.to_string())?;
         // A file dialog it shows off the UI thread runs it again with the path picked.
         let result = if self.picks.is_entry_free() {
@@ -648,6 +651,10 @@ impl VectorcraftApp {
         }
         self.sync_views();
         match &r {
+            Err(e) if e == "Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged." => {
+                self.ui.status =
+                    tl!("Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.").to_string();
+            }
             Err(e) => self.ui.status = e.clone(),
             Ok(v) => {
                 if id == "file.new" {
@@ -692,6 +699,7 @@ impl VectorcraftApp {
 
     /// Select a tool (also used by the toolbar and shortcuts).
     pub fn select_tool(&mut self, id: &str) {
+        canvas::finish_smooth_slider(self, false);
         let v = self.view_info();
         if let Err(e) = self.session.select_tool(id, v) {
             self.ui.status = e.to_string();
@@ -934,6 +942,9 @@ impl VectorcraftApp {
     /// Per-frame logic before layout (control channel, shortcuts, inbox). A bug that panics costs
     /// one frame and shows an error, instead of closing the app with unsaved work.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        if canvas::check_recent_period(ctx, &mut self.ui.recent_sweep_epoch, &mut self.ui.recent_files) {
+            self.ui.recent_prefs_dirty = true;
+        }
         if let Err(msg) = vectorcraft_engine::guard::catch_panic(|| self.logic_frame(ctx)) {
             self.status(format!("Internal error: {msg} (please report this bug)"));
         }
@@ -1026,6 +1037,7 @@ impl VectorcraftApp {
         // The window's close button (or the system quitting the app) asks about unsaved documents,
         // once the saves running in the background are done.
         if ctx.input(|i| i.viewport().close_requested()) {
+            canvas::finish_smooth_slider(self, false);
             background::wait_all(self);
             if unsaved::any_dirty(self) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);

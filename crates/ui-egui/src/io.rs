@@ -376,6 +376,7 @@ pub fn ask_format_options(app: &mut VectorcraftApp, mode: SaveMode, f: &Format, 
         "svg" | "svgz" => {
             let m = if mode == SaveMode::Copy { svg_options::Mode::SaveCopy } else { svg_options::Mode::Save };
             svg_options::open(app, m, Some(path));
+            app.status(crate::i18n::fmt(tl!("Confirm SVG options to save {name}."), &[("name", &fileio::file_name(path))]));
             Ok(json!({ "pending": svg_options::KIND, "dialog": svg_options::KIND, "path": path }))
         }
         _ => Ok(open_options(app, mode.command(), f, path, false)),
@@ -416,8 +417,11 @@ fn view_file(app: &mut VectorcraftApp, path: &str) {
 pub(crate) fn report_saved(app: &mut VectorcraftApp, path: &str, r: &Value) {
     let warnings: Vec<&str> = r["warnings"].as_array().map(|w| w.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     app.status(match warnings.first() {
-        Some(first) => format!("Saved {path} with {} note(s): {first}", warnings.len()),
-        None => format!("Saved {path}"),
+        Some(first) => crate::i18n::fmt(
+            tl!("Saved {path} with {count} note(s): {note}"),
+            &[("path", path), ("count", &warnings.len().to_string()), ("note", first)],
+        ),
+        None => crate::i18n::fmt(tl!("Saved {path}"), &[("path", path)]),
     });
 }
 
@@ -485,6 +489,10 @@ pub fn note_recent(app: &mut VectorcraftApp, path: &str) {
 }
 
 /// The recent files File → Open Recent Files lists.
+pub(crate) fn forget_recent(app: &mut VectorcraftApp, path: &str) {
+    app.ui.recent_files.retain(|item| item != path);
+}
+
 pub fn recent_files(app: &VectorcraftApp) -> &[String] {
     let r = &app.ui.recent_files;
     &r[..r.len().min(app.session.prefs.recent_files_count as usize)]

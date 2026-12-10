@@ -31,8 +31,11 @@ impl Corner {
     /// The corner of anchor `i` of `sp`, whose index in the path is `index`; `None` when the
     /// anchor is an end of an open subpath, has handles or is smooth, when a side curves or has
     /// no length, or when the sides run straight on.
-    fn of(sp: &SubPath, i: usize, index: usize) -> Option<Self> {
+    pub fn of(sp: &SubPath, i: usize, index: usize) -> Option<Self> {
         let n = sp.anchors.len();
+        if i >= n {
+            return None;
+        }
         let (prev, next) = if sp.closed { ((i + n).checked_sub(1)? % n, (i + 1) % n) } else { (i.checked_sub(1)?, i + 1) };
         let (a, prev, next) = (sp.anchors.get(i)?, sp.anchors.get(prev)?, sp.anchors.get(next)?);
         if a.kind == AnchorKind::Smooth || a.has_in() || a.has_out() || prev.has_out() || next.has_in() {

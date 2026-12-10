@@ -125,6 +125,9 @@ impl eframe::App for App {
         #[cfg(target_os = "macos")]
         open_files(&mut self.app, open_documents::take());
         self.app.logic(ctx);
+        if std::mem::take(&mut self.app.ui.recent_prefs_dirty) {
+            save_prefs(&self.app);
+        }
         window::track(ctx, &mut self.app.ui.window);
         if self.app.ui.status == "quit" {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -141,6 +144,9 @@ impl eframe::App for App {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.app.ui(ui);
+        if std::mem::take(&mut self.app.ui.recent_prefs_dirty) {
+            save_prefs(&self.app);
+        }
         #[cfg(target_os = "macos")]
         if self.app.take_ime_discard() {
             discard_marked_text();

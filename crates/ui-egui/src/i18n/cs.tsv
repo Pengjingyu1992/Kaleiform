@@ -669,3 +669,6 @@
 @msg	native image drag is unavailable	nativní přetahování obrázků není dostupné
 @msg	no PNG was generated	nebyl vytvořen žádný obrázek PNG
 @msg	no bounded image-transfer reader	služba čtení přenášených obrázků není dostupná
+	Drag to preview smoothing. Enter applies it; Esc cancels.	Přetažením zobrazíte náhled. Enter změnu použije, Esc ji zruší.
+	Select vector paths to smooth them with this slider.	Vyberte vektorové cesty, které chcete tímto posuvníkem vyhladit.
+@msg	Too many anchors for live smoothing. Select fewer paths.	Příliš mnoho kotevních bodů pro živé vyhlazení. Vyberte méně cest.

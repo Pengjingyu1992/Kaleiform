@@ -48,7 +48,7 @@ fn paint_icon(ui: &mut Ui, resp: Response, icon: &str, tip: &str, selected: Opti
 }
 
 /// Keyboard focus remains visible on controls painted outside egui's standard widgets.
-fn focus_ring(ui: &Ui, resp: &Response, radius: u8) {
+pub(crate) fn focus_ring(ui: &Ui, resp: &Response, radius: u8) {
     if resp.gained_focus() {
         resp.scroll_to_me(None);
     }

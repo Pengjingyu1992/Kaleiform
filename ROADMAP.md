@@ -360,9 +360,21 @@ grade by behaviour against `plan/illustrator/`, not by whether a menu item exist
   Staged parameters survive view changes; switching selection refreshes settings and statistics.
   The panel, Properties, control bar and native menus share the pending-settings expansion guard.
   In short windows the trace flyout scrolls above the hint/status bars instead of covering them.
-  Trace computation remains synchronous; this does not implement a global Auto-Smooth slider.
+  Trace computation remains synchronous.
+- **Smooth selected outlines (2026-12-10):** the Smooth tool’s floating slider now previews the entire
+  vector selection directly. Its strength stays in place between drags; Apply records one undo step and Escape cancels. The bounded fit keeps anchor
+  counts and closed contours, and protects sharp corners, open endpoints and shared selected edges.
+  Its 100% shortcut reconstructs the dense trace as adjoining cubic curves; exact shared colour
+  seams use the same fit on both sides. Live controls refuse more than 65,536 selected anchors.
   Behaviour references: https://helpx.adobe.com/illustrator/using/tool-techniques/smooth-tool.html
   and https://helpx.adobe.com/illustrator/desktop/manage-objects/traces-mockups-symbols/image-trace-panel-options.html.
+- **Visible document colour mode:** RGB/CMYK is a main New Document field, not hidden in
+  Advanced Options, and the compact tab shows the document's current mode beside its name.
+- **Shape-preserving Image Trace smoothing:** the Image Trace panel has a Smooth slider and
+  numeric field (0–100). Zero keeps the prior trace; higher values round corners and soften
+  pixel steps. Abutting multicolour fills split at raster junctions and fit shared chains
+  canonically, so both neighbouring fills follow the same smooth cubic controls in reverse.
+  This is source-pixel contour smoothing, not an unconstrained redraw.
 - **Dense Ungroup and trace-panel fixes (2026-10-10):** selection setup, post-edit validation/pruning,
   selection bounds, stroke summaries, recolor queries, blend-spine discovery and path-type brackets
   no longer re-search the whole tree for every selected path. Non-text selections skip path-type

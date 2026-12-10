@@ -3812,3 +3812,26 @@ axis	Both	Оба
 @msg	native image drag is unavailable	системное перетаскивание изображений недоступно
 @msg	no PNG was generated	изображение PNG не создано
 @msg	no bounded image-transfer reader	нет средства чтения передаваемых изображений с ограничением размера
+
+	Not saved yet	Ещё не сохранено
+
+	Standard SVG saves the artwork, but not all editing data. Enable Preserve Editing Capabilities or save a native copy to keep it.	Стандартный SVG сохраняет рисунок, но не все данные редактирования. Чтобы сохранить их, включите сохранение возможностей редактирования или сохраните копию в родном формате.
+
+@msg	Cumulative layer release would create too many objects. Use Sequence or smaller groups. Original layers are unchanged.	Накопительное распределение создаст слишком много объектов. Используйте последовательный режим или меньшие группы. Исходные слои не изменены.
+
+@msg	Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.	Операция с контурами остановлена: выделение слишком сложное. Попробуйте меньшие группы. Исходные контуры не изменены.
+	Drag to preview smoothing. Enter applies it; Esc cancels.	Перетащите ползунок для предпросмотра. Enter применяет, Esc отменяет.
+	Select vector paths to smooth them with this slider.	Выделите векторные контуры, чтобы сгладить их этим ползунком.
+@msg	Too many anchors for live smoothing. Select fewer paths.	Слишком много опорных точек для сглаживания в реальном времени. Выберите меньше контуров.
+
+	Follow System	Как в системе
+	Confirm SVG options to save {name}.	Подтвердите параметры SVG, чтобы сохранить {name}.
+	File moved or deleted: {name}	Файл перемещён или удалён: {name}
+	Locate File…	Найти файл…
+	No recent items	Нет недавних файлов
+	Project has unsaved changes	В проекте есть несохранённые изменения
+	Remove from Recent Files	Удалить из списка недавних файлов
+	Removed from Recent Files	Удалено из списка недавних файлов
+	Save cancelled. The original file was not changed.	Сохранение отменено. Исходный файл не изменён.
+	Saved {path} with {count} note(s): {note}	Файл {path} сохранён. Число примечаний: {count}. {note}
+	Vector illustration	Векторная иллюстрация

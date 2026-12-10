@@ -1010,9 +1010,7 @@
 	Hide Artboards	Ocultar Mesas de Trabalho
 	Hide Bounding Box	Ocultar Caixa Delimitadora
 	Hide Code	Ocultar Código
-	Hide Bar	Ocultar Barra
 	More Options	Mais Opções
-	Show Properties Panel	Mostrar Painel Propriedades
 	Hide Corner Widget	Ocultar Widget de Canto
 	Hide Corner Widget for angles greater than	Ocultar Widget de Canto para ângulos maiores que
 	Hide Edges	Ocultar Bordas
@@ -1109,7 +1107,6 @@
 	Invert Colors	Inverter Cores
 	Invert Mask	Inverter Máscara
 	Inverted Round	Arredondado Invertido
-	Isolate	Isolar
 	Isolate Blending	Isolar Mesclagem
 	Isolate Group	Isolar Grupo
 	Isolate Selected Group	Isolar Grupo Selecionado
@@ -1217,7 +1214,6 @@
 	Location	Local
 	Location:	Local:
 	Lock	Bloquear
-	Lock (⌘2)	Bloquear (⌘2)
 	Lock Grid	Bloquear Grade
 	Lock Guides	Bloquear Guias
 	Lock Slices	Bloquear Fatias
@@ -2494,7 +2490,6 @@
 	Vector Effects	Efeitos Vetoriais
 	Vector Halftone	Meio-tom Vetorial
 	Vector Halftone…	Meio-tom Vetorial…
-	Vector illustration — fast, open, scriptable.	Ilustração vetorial — rápida, aberta, scriptável.
 	Kaleiform Help…	Ajuda do Kaleiform…
 	Vectors	Vetores
 	Version {version} — open-source vector illustration in pure Rust.	Versão {version} — ilustração vetorial de código aberto em Rust puro.
@@ -2525,7 +2520,6 @@
 	Web Shift	Web Shift
 	Web Snap:	Web Snap:
 	Weight:	Peso:
-	Welcome to Kaleiform	Bem-vindo ao Kaleiform
 	When pasting text	Ao colar texto
 	White	Branco
 	Widget Position:	Posição do Widget:
@@ -2691,3 +2685,6 @@
 @msg	native image drag is unavailable	o recurso nativo de arrastar imagens está indisponível
 @msg	no PNG was generated	nenhuma imagem PNG foi gerada
 @msg	no bounded image-transfer reader	não há leitor de transferência de imagens com limite de tamanho
+	Drag to preview smoothing. Enter applies it; Esc cancels.	Arraste para visualizar a suavização. Enter aplica; Esc cancela.
+	Select vector paths to smooth them with this slider.	Selecione caminhos vetoriais para suavizá-los com este controle.
+@msg	Too many anchors for live smoothing. Select fewer paths.	Há pontos de ancoragem demais para suavizar em tempo real. Selecione menos caminhos.

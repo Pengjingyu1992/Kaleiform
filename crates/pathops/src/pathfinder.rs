@@ -1,13 +1,15 @@
 //! Illustrator's Pathfinder panel and Shape Builder regions, over an ordered stack of shapes
 //! (index 0 = back-most, last = front-most).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use kurbo::{BezPath, ParamCurve, ParamCurveNearest, Point, Shape as _};
 use linesweeper::topology::ContourIdx;
 use vectorcraft_geom::{FillRule, PathData};
 
-use crate::boolean::{Arrangement, Multi, Seg, all_contours_to_path, contours_to_path, fill_bezpath, normalize_bez, segs_to_subpath, unite_all};
+use crate::boolean::{
+    Arrangement, Multi, Seg, all_contours_to_path, contours_to_path, fill_bezpath, inside, normalize_bez, segs_to_subpath, unite_all,
+};
 
 /// A filled shape in a Pathfinder stack. `key` identifies its paint (e.g. a hashed fill colour);
 /// results carry the key of the object whose paint they keep.
@@ -113,7 +115,7 @@ pub fn pathfinder(op: PathfinderOp, shapes: &[Shape]) -> Vec<Shape> {
                 Some(Shape::new(r.path, FillRule::NonZero, key))
             })
             .collect(),
-        PathfinderOp::Trim => (0..n).flat_map(|i| one(all_contours_to_path(&arr.contours(|m| topmost(m) == Some(i)), p), shapes[i].key)).collect(),
+        PathfinderOp::Trim | PathfinderOp::Crop => visible_shapes(&arr, shapes, op == PathfinderOp::Crop),
         PathfinderOp::Merge => {
             let mut keys: Vec<u64> = Vec::new();
             for s in shapes {
@@ -130,19 +132,48 @@ pub fn pathfinder(op: PathfinderOp, shapes: &[Shape]) -> Vec<Shape> {
             }
             out
         }
-        PathfinderOp::Crop => {
-            if n < 2 {
-                return Vec::new();
-            }
-            (0..n - 1)
-                .flat_map(|i| {
-                    let c = arr.contours(|m| m[n - 1] && topmost(&m[..n - 1]) == Some(i));
-                    one(all_contours_to_path(&c, p), shapes[i].key)
-                })
-                .collect()
-        }
         PathfinderOp::Outline => outline_edges(&arr, shapes),
     }
+}
+
+/// Once per face, identify the owner of its visible paint. A contour pass keeps
+/// the original topology and cleanup, but only runs for owners with visible pieces.
+fn visible_shapes(arr: &Arrangement, shapes: &[Shape], crop: bool) -> Vec<Shape> {
+    let front = shapes.len() - 1;
+    let visible = |w: &Multi| {
+        let filled = |i: usize| inside(arr.rules[i], w.0.get(i).copied().unwrap_or(0));
+        if crop && !filled(front) {
+            return None;
+        }
+        let end = if crop { front } else { shapes.len() }.min(w.0.len());
+        (0..end).rev().find(|&i| filled(i))
+    };
+    let top = &arr.top;
+    let mut owners = BTreeSet::new();
+    // Winding records are immutable and live in the arrangement for all these
+    // contour passes. The address is just a lookup key, never dereferenced.
+    let mut cache = HashMap::<*const Multi, Option<usize>>::new();
+    for (i, seg) in top.segment_indices().enumerate() {
+        if i % 128 == 0 && !linesweeper::budget::checkpoint(1) {
+            return Vec::new();
+        }
+        let edge = seg.first_half();
+        for w in [top.winding_clockwise(edge), top.winding_counter_clockwise(edge)] {
+            let owner = *cache.entry(std::ptr::from_ref(w)).or_insert_with(|| visible(w));
+            if let Some(owner) = owner {
+                owners.insert(owner);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for i in owners {
+        if !linesweeper::budget::checkpoint(1) {
+            return Vec::new();
+        }
+        let c = top.contours(|w| cache.get(&std::ptr::from_ref(w)).copied().unwrap_or_else(|| visible(w)) == Some(i));
+        out.extend(one(all_contours_to_path(&c, &arr.tidy), shapes[i].key));
+    }
+    out
 }
 
 /// The faces of `arr`, each distinct coverage mask's in turn (sorted), each face grouped as
@@ -340,13 +371,26 @@ fn outline_edges(arr: &Arrangement, shapes: &[Shape]) -> Vec<Shape> {
             for i in 0..sp.segment_count() {
                 let c = sp.segment(i);
                 let line = sp.segment_is_line(i);
-                let mut ts: Vec<f64> = junctions
-                    .iter()
-                    .filter_map(|&j| {
+                let tolerance = tol.max(1e-6);
+                // The control hull contains the whole curve, so a junction outside its
+                // padded bounds cannot split it. Avoid the expensive nearest-point solve.
+                let x_min = c.p0.x.min(c.p1.x).min(c.p2.x).min(c.p3.x) - tolerance;
+                let x_max = c.p0.x.max(c.p1.x).max(c.p2.x).max(c.p3.x) + tolerance;
+                let y_min = c.p0.y.min(c.p1.y).min(c.p2.y).min(c.p3.y) - tolerance;
+                let y_max = c.p0.y.max(c.p1.y).max(c.p2.y).max(c.p3.y) + tolerance;
+                let mut ts = Vec::new();
+                for chunk in junctions.chunks(128) {
+                    if !linesweeper::budget::checkpoint(1) {
+                        return Vec::new();
+                    }
+                    ts.extend(chunk.iter().filter_map(|&j| {
+                        if j.x < x_min || j.x > x_max || j.y < y_min || j.y > y_max {
+                            return None;
+                        }
                         let nr = c.nearest(j, 1e-9);
-                        (nr.distance_sq.sqrt() <= tol.max(1e-6)).then_some(nr.t)
-                    })
-                    .collect();
+                        (nr.distance_sq <= tolerance * tolerance).then_some(nr.t)
+                    }));
+                }
                 ts.sort_by(f64::total_cmp);
                 let start_is_junction = ts.first().is_some_and(|&t| t < 1e-9);
                 let mut cuts: Vec<f64> = vec![0.0];
@@ -383,7 +427,8 @@ fn outline_edges(arr: &Arrangement, shapes: &[Shape]) -> Vec<Shape> {
         }
     }
     // De-duplicate coincident chains, keeping the front-most key (later shapes overwrite).
-    let mut out: Vec<(Vec<Seg>, u64)> = Vec::new();
+    type Signature = (Point, Point, Point);
+    let mut out: Vec<(Vec<Seg>, u64, Signature)> = Vec::new();
     let sig = |c: &[Seg]| -> (Point, Point, Point) {
         let a = c[0].c.p0;
         let b = c[c.len() - 1].c.p3;
@@ -393,17 +438,26 @@ fn outline_edges(arr: &Arrangement, shapes: &[Shape]) -> Vec<Shape> {
     for (chain, key) in chains {
         let (a, b, m) = sig(&chain);
         let near = |p: Point, q: Point| p.distance(q) <= tol.max(1e-6) * 10.0;
-        if let Some(e) = out.iter_mut().find(|(c, _)| {
-            let (a2, b2, m2) = sig(c);
-            near(m, m2) && ((near(a, a2) && near(b, b2)) || (near(a, b2) && near(b, a2)))
-        }) {
+        let mut matched = None;
+        for chunk in out.chunks_mut(128) {
+            if !linesweeper::budget::checkpoint(1) {
+                return Vec::new();
+            }
+            if let Some(e) =
+                chunk.iter_mut().find(|(_, _, (a2, b2, m2))| near(m, *m2) && ((near(a, *a2) && near(b, *b2)) || (near(a, *b2) && near(b, *a2))))
+            {
+                matched = Some(e);
+                break;
+            }
+        }
+        if let Some(e) = matched {
             e.1 = key;
         } else {
-            out.push((chain, key));
+            out.push((chain, key, (a, b, m)));
         }
     }
     out.into_iter()
-        .filter_map(|(chain, key)| {
+        .filter_map(|(chain, key, _)| {
             // Chain joints are the shapes' own anchors, so there is nothing to re-merge.
             let sp = segs_to_subpath(&chain, false)?;
             Some(Shape::new(PathData::single(sp), FillRule::NonZero, key))
@@ -500,6 +554,22 @@ mod tests {
         #[test]
         fn batched_regions_match_one_mask_at_a_time(v in prop::collection::vec(arb_shape(), 1..8)) {
             same_as_one_mask_at_a_time(&v);
+        }
+
+        #[test]
+        fn cached_trim_and_crop_match_original_contours(v in prop::collection::vec(arb_shape(), 1..8)) {
+            let arr = arrangement(&v).expect("arrangement");
+            let front = v.len() - 1;
+            for crop in [false, true] {
+                let mut reference = Vec::new();
+                for (i, shape) in v.iter().enumerate().take(if crop { front } else { v.len() }) {
+                    let contours = arr.contours(|m| {
+                        if crop { m[front] && topmost(&m[..front]) == Some(i) } else { topmost(m) == Some(i) }
+                    });
+                    reference.extend(one(all_contours_to_path(&contours, &arr.tidy), shape.key));
+                }
+                prop_assert_eq!(visible_shapes(&arr, &v, crop), reference);
+            }
         }
     }
 }

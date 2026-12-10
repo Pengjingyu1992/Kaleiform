@@ -153,3 +153,22 @@ fn every_registered_ui_command_preserves_document_invariants() {
         }
     }
 }
+
+#[test]
+fn appearance_menu_exposes_three_named_choices_and_its_selected_state() {
+    let mut d = Desktop::new(1440.0);
+    d.click("Appearance");
+    d.settle();
+    let out = d.frame(vec![]);
+    let nodes = out.platform_output.accesskit_update.unwrap().nodes;
+    let mut found = Vec::new();
+    for name in ["Light", "Dark", "Follow System"] {
+        let n = nodes
+            .iter()
+            .map(|(_, node)| node)
+            .find(|n| n.label() == Some(name) && n.role() == egui::accesskit::Role::MenuItemRadio)
+            .unwrap_or_else(|| panic!("appearance option absent: {name}"));
+        found.push(n.toggled() == Some(egui::accesskit::Toggled::True));
+    }
+    assert_eq!(found.iter().filter(|x| **x).count(), 1);
+}

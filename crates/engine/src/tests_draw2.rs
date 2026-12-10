@@ -339,6 +339,106 @@ fn path_eraser_splits_selected_path() {
 }
 
 #[test]
+fn smooth_selection_preserves_contours_details_and_shared_edges() {
+    let mut s = session();
+    let mut create = |d: &str| NodeId(s.execute("path.create", &json!({"d":d})).unwrap()["id"].as_u64().unwrap());
+    let a = create("M10 30L30 33L50 30L70 33L90 30L90 80L10 80Z M25 50L35 50L35 60L25 60Z");
+    let b = create("M90 30L120 32L140 30L140 80L90 80Z");
+    let c = create("M11 105L30 102L50 105L70 102L90 105");
+    let untouched = create("M200 30L220 33L240 30L260 33L280 30L280 80L200 80Z");
+    let original = [a, b, c, untouched].map(|id| path(&s, id));
+    s.select(|_, selection| selection.set([a, b, c])).unwrap();
+    let selection = s.doc().unwrap().selection.clone();
+    let history = undo_steps(&s);
+    s.begin_interaction("Smooth").unwrap();
+    s.preview("path.smoothSelection", &json!({"amount":0.2})).unwrap();
+    let low = path(&s, a);
+    s.preview("path.smoothSelection", &json!({"amount":1.0})).unwrap();
+    let high = path(&s, a);
+    assert!(high.subpaths[0].anchors[1].p.y < low.subpaths[0].anchors[1].p.y);
+    assert_ne!(high, original[0]);
+    assert_eq!(high.subpaths[1], original[0].subpaths[1], "a sharp counter keeps its hole shape");
+    assert_eq!(high.subpaths[0].anchors[4..], original[0].subpaths[0].anchors[4..], "shared edge and right-angle corners");
+    for (id, orig) in [a, b, c, untouched].into_iter().zip(&original) {
+        let new = path(&s, id);
+        assert_eq!(new.subpaths.len(), orig.subpaths.len());
+        for (after, before) in new.subpaths.iter().zip(&orig.subpaths) {
+            assert_eq!(after.closed, before.closed);
+            assert_eq!(after.anchors.len(), before.anchors.len());
+            if !before.closed {
+                assert_eq!(after.anchors.first(), before.anchors.first());
+                assert_eq!(after.anchors.last(), before.anchors.last());
+            }
+            for (a, b) in after.anchors.iter().zip(&before.anchors) {
+                for (q, r) in [(a.p, b.p), (a.h_in, b.h_in), (a.h_out, b.h_out)] {
+                    assert!(q.distance(r) <= 1.75 + 1e-9);
+                }
+            }
+        }
+    }
+    assert_eq!(path(&s, untouched), original[3]);
+    assert_eq!(s.doc().unwrap().selection, selection);
+    assert_eq!(undo_steps(&s), history);
+    s.cancel_interaction().unwrap();
+    assert_eq!(path(&s, a), original[0]);
+    s.begin_interaction("Smooth").unwrap();
+    s.preview("path.smoothSelection", &json!({"amount":1.0})).unwrap();
+    s.commit_interaction().unwrap();
+    assert_eq!(undo_steps(&s), history + 1);
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(path(&s, a), original[0]);
+}
+
+#[test]
+fn smooth_selection_rounds_alternating_trace_steps_not_real_corners() {
+    let mut s = session();
+    let result = s.execute("path.create", &json!({"d":"M0 0L24 0L24 6L36 6L36 12L48 12L48 18L70 18L70 80L0 80Z"})).unwrap();
+    let id = NodeId(result["id"].as_u64().unwrap());
+    let source = path(&s, id);
+    s.execute("path.smoothSelection", &json!({"amount":1.0})).unwrap();
+    let fitted = path(&s, id);
+    let (a, b) = (&source.subpaths[0].anchors, &fitted.subpaths[0].anchors);
+    assert_eq!(a[0], b[0]);
+    assert_eq!(a[7..], b[7..]);
+    assert_eq!(a.len(), b.len());
+    assert!(a[3].p.distance(b[3].p) > 0.6);
+    assert!(a[3].p.distance(b[3].p) <= 5.5);
+}
+#[test]
+fn smooth_full_round_replaces_stair_edges_and_keeps_both_seam_sides_equal() {
+    let mut s = session();
+    let mut build = |d: &str| NodeId(s.execute("path.create", &json!({"d":d})).unwrap()["id"].as_u64().unwrap());
+    let upper = build("M20 20L30 20L30 30L40 30L40 40L50 40L50 50L65 50L65 10L20 10Z");
+    let lower = build("M65 50L50 50L50 40L40 40L40 30L30 30L30 20L20 20L20 70L65 70Z");
+    s.execute("select.all", &json!({})).unwrap();
+    s.execute("path.smoothSelection", &json!({"amount":1.0,"round":true})).unwrap();
+    let a = path(&s, upper);
+    let b = path(&s, lower);
+    for i in 0..7 {
+        let (a, b) = (a.subpaths[0].segment(i), b.subpaths[0].segment(6 - i));
+        for (p, q) in [(a.p0, b.p3), (a.p1, b.p2), (a.p2, b.p1), (a.p3, b.p0)] {
+            assert!(p.distance(q) < 1e-9, "colour seam stays closed");
+        }
+    }
+    let a = &a.subpaths[0];
+    assert!(a.closed);
+    assert!((1..6).all(|i| !a.segment_is_line(i)), "dense original steps become cubics");
+    assert!(a.anchors[2].p.distance(Point::new(30.0, 30.0)) > 1.0);
+}
+
+#[test]
+fn smooth_selection_caps_work_without_a_partial_edit() {
+    let mut s = session();
+    let d: String = std::iter::once("M0 5".to_owned()).chain((1..=65_536).map(|i| format!("L{i} {}", 5 + (i % 2)))).collect();
+    s.execute("path.create", &json!({"d":d})).unwrap();
+    let history = undo_steps(&s);
+    let doc = s.doc().unwrap().doc.clone();
+    assert!(s.execute("path.smoothSelection", &json!({"amount":1.0})).is_err());
+    assert!(std::sync::Arc::ptr_eq(&doc, &s.doc().unwrap().doc));
+    assert_eq!(undo_steps(&s), history);
+}
+
+#[test]
 fn smooth_tool_reduces_jagged_path() {
     let mut s = session();
     let anchors: Vec<_> = (0..=40).map(|i| json!({"x": 100.0 + i as f64 * 5.0, "y": 200.0 + if i % 2 == 0 { 0.0 } else { 1.5 }})).collect();

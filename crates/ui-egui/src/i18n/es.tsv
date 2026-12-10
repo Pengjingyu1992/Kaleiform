@@ -3810,3 +3810,26 @@ axis	Both	Ambos
 @msg	native image drag is unavailable	el arrastre nativo de imágenes no está disponible
 @msg	no PNG was generated	no se generó ninguna imagen PNG
 @msg	no bounded image-transfer reader	no hay un lector de transferencia de imágenes con límite de tamaño
+
+	Not saved yet	Aún sin guardar
+
+	Standard SVG saves the artwork, but not all editing data. Enable Preserve Editing Capabilities or save a native copy to keep it.	El SVG estándar guarda la ilustración, pero no todos los datos de edición. Activa Conservar capacidades de edición o guarda una copia en el formato nativo para mantenerlos.
+
+@msg	Cumulative layer release would create too many objects. Use Sequence or smaller groups. Original layers are unchanged.	La separación acumulativa crearía demasiados objetos. Usa Secuencia o grupos más pequeños. Las capas originales no se han modificado.
+
+@msg	Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.	La operación de trazados se ha detenido: la selección es demasiado compleja. Prueba con grupos más pequeños. Los trazados originales no se han modificado.
+	Drag to preview smoothing. Enter applies it; Esc cancels.	Arrastra para previsualizar el suavizado. Pulsa Intro para aplicar o Esc para cancelar.
+	Select vector paths to smooth them with this slider.	Selecciona trazados vectoriales para suavizarlos con este control.
+@msg	Too many anchors for live smoothing. Select fewer paths.	Hay demasiados puntos de ancla para suavizar en vivo. Selecciona menos trazados.
+
+	Follow System	Usar la apariencia del sistema
+	Confirm SVG options to save {name}.	Confirma las opciones de SVG para guardar {name}.
+	File moved or deleted: {name}	Archivo movido o eliminado: {name}
+	Locate File…	Localizar archivo…
+	No recent items	No hay elementos recientes
+	Project has unsaved changes	El proyecto tiene cambios sin guardar
+	Remove from Recent Files	Quitar de archivos recientes
+	Removed from Recent Files	Quitado de archivos recientes
+	Save cancelled. The original file was not changed.	Guardado cancelado. El archivo original no se ha modificado.
+	Saved {path} with {count} note(s): {note}	Se guardó {path} con {count} nota(s): {note}
+	Vector illustration	Ilustración vectorial

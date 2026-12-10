@@ -20,7 +20,7 @@ pub const KIND: &str = "saveChanges";
 pub fn close(app: &mut VectorcraftApp, i: usize) -> Result<Value, String> {
     // A save still running decides whether there is anything left to save.
     crate::background::wait_all(app);
-    let dirty = app.session.documents().get(i).ok_or("no such document")?.is_dirty();
+    let dirty = app.session.documents().get(i).ok_or("no such document")?.has_unsaved_content();
     if dirty { ask(app, i, "close") } else { close_now(app, i) }
 }
 
@@ -28,7 +28,7 @@ pub fn close(app: &mut VectorcraftApp, i: usize) -> Result<Value, String> {
 /// or finish once none is left.
 pub fn close_all(app: &mut VectorcraftApp, then: &str) -> Result<Value, String> {
     crate::background::wait_all(app);
-    if let Some(i) = app.session.documents().iter().position(|d| d.is_dirty()) {
+    if let Some(i) = app.session.documents().iter().position(|d| d.has_unsaved_content()) {
         return ask(app, i, then);
     }
     if then == "quit" {
@@ -85,7 +85,7 @@ pub fn confirm(app: &mut VectorcraftApp) -> Result<Value, String> {
         // Closing needs the file written: wait for a background save, and stop if it failed.
         if r["background"] == true {
             crate::background::wait_all(app);
-            if let Some(d) = app.session.documents().get(i).filter(|d| d.is_dirty()) {
+            if let Some(d) = app.session.documents().get(i).filter(|d| d.has_unsaved_content()) {
                 return Err(format!("{}: not saved, so not closed", d.title()));
             }
         }
@@ -166,6 +166,33 @@ mod tests {
         confirm(&mut app).unwrap();
         assert_eq!(*written.lock().unwrap(), vec!["out.vectorcraft".to_string()]);
         assert_eq!((docs(&app), app.views.len()), (1, 1));
+    }
+
+    #[test]
+    fn plain_svg_closes_after_save_even_if_a_no_op_replaced_the_snapshot() {
+        let (mut app, written) = app();
+        new_doc(&mut app, true);
+        app.run("file.saveAs", json!({"path": "out.svg", "svg": {"preserveEditing": false}})).unwrap();
+        crate::background::wait_all(&mut app);
+        assert_eq!(*written.lock().unwrap(), vec!["out.svg"]);
+        assert!(!app.session.active().unwrap().is_dirty());
+        // A UI transaction with no result may copy an otherwise identical document.
+        std::sync::Arc::make_mut(&mut app.session.doc_mut().unwrap().doc);
+        assert!(app.session.active().unwrap().is_dirty());
+        close(&mut app, 0).unwrap();
+        assert_eq!(docs(&app), 0);
+        assert!(app.ui.dialog.is_none());
+    }
+
+    #[test]
+    fn a_new_edit_after_a_plain_svg_save_still_prompts() {
+        let (mut app, _) = app();
+        new_doc(&mut app, true);
+        app.run("file.saveAs", json!({"path": "out.svg", "svg": {"preserveEditing": false}})).unwrap();
+        crate::background::wait_all(&mut app);
+        app.run("shape.rectangle", json!({ "x": 30, "y": 0, "width": 10, "height": 10 })).unwrap();
+        assert_eq!(close(&mut app, 0).unwrap(), json!({"pending": KIND}));
+        assert_eq!(docs(&app), 1);
     }
 
     #[test]

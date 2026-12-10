@@ -304,58 +304,78 @@ fn pf_label(op: PathfinderOp) -> &'static str {
 }
 
 fn run_pf(s: &mut Session, op: PathfinderOp) -> Result<Value> {
+    // Synchronous UI command: bound the sweep so a complicated selection cannot monopolize the editor.
+    let budget = po::ComputationBudget::new(1_000_000, std::time::Duration::from_millis(1_500));
+    run_pf_with_budget(s, op, &budget)
+}
+
+fn run_pf_with_budget(s: &mut Session, op: PathfinderOp, budget: &po::ComputationBudget) -> Result<Value> {
     let roots = selected_roots(s)?;
     let Some(&top) = roots.last() else { return Err(EngineError::Other("nothing selected".into())) };
     let shape_mode =
         matches!(op, PathfinderOp::Unite | PathfinderOp::MinusFront | PathfinderOp::Intersect | PathfinderOp::Exclude | PathfinderOp::MinusBack);
     let label = pf_label(op);
     let ids = s.edit(label, |d, sel| {
-        // Build the stack (back → front) with a style per entry.
-        let mut styles: Vec<Style> = vec![];
-        let mut shapes: Vec<po::Shape> = vec![];
-        let mut push = |path: PathData, rule: FillRule, st: Style| {
-            if path.is_empty() {
-                return;
-            }
-            let key = match styles.iter().position(|x| *x == st) {
-                Some(k) => k,
-                None => {
-                    styles.push(st);
-                    styles.len() - 1
-                }
-            };
-            shapes.push(po::Shape::new(path, rule, key as u64));
-        };
-        for id in &roots {
-            let n = d.node(*id).ok_or(EngineError::NoNode(*id))?;
-            let mut lv = vec![];
-            leaves(n, &mut lv);
-            if lv.is_empty() {
-                continue;
-            }
-            if shape_mode
-                && lv.len() > 1
-                && let Some(top) = lv.last()
-            {
-                // A group acts as one shape (the union of its leaves) with its top leaf's style.
-                let parts: Vec<(PathData, FillRule)> = lv.iter().filter_map(node_path).collect();
-                let refs: Vec<(&PathData, FillRule)> = parts.iter().map(|(p, r)| (p, *r)).collect();
-                push(po::unite_all(&refs), FillRule::NonZero, style_of(top));
-            } else {
-                for l in &lv {
-                    if let Some((p, r)) = node_path(l) {
-                        push(p, r, style_of(l));
+        // Accept no partial result: the budget must finish BEFORE original nodes are replaced.
+        let (styles, results) = budget
+            .run(|| -> Result<_> {
+                // Build the stack (back → front) with a style per entry.
+                let mut styles: Vec<Style> = vec![];
+                let mut shapes: Vec<po::Shape> = vec![];
+                let mut push = |path: PathData, rule: FillRule, st: Style| {
+                    if path.is_empty() {
+                        return;
+                    }
+                    let key = match styles.iter().position(|x| *x == st) {
+                        Some(k) => k,
+                        None => {
+                            styles.push(st);
+                            styles.len() - 1
+                        }
+                    };
+                    shapes.push(po::Shape::new(path, rule, key as u64));
+                };
+                for id in &roots {
+                    budget.check(1).map_err(|_| pathfinder_limit())?;
+                    let n = d.node(*id).ok_or(EngineError::NoNode(*id))?;
+                    let mut lv = vec![];
+                    leaves(n, &mut lv);
+                    if lv.is_empty() {
+                        continue;
+                    }
+                    if shape_mode
+                        && lv.len() > 1
+                        && let Some(top) = lv.last()
+                    {
+                        // A group acts as one shape (the union of its leaves) with its top leaf's style.
+                        let parts: Vec<(PathData, FillRule)> = lv.iter().filter_map(node_path).collect();
+                        let anchors: usize = parts.iter().map(|(path, _)| path.anchor_count()).sum();
+                        if anchors > 50_000 {
+                            return Err(pathfinder_limit());
+                        }
+                        let refs: Vec<(&PathData, FillRule)> = parts.iter().map(|(p, r)| (p, *r)).collect();
+                        push(po::unite_all(&refs), FillRule::NonZero, style_of(top));
+                    } else {
+                        for l in &lv {
+                            if let Some((p, r)) = node_path(l) {
+                                push(p, r, style_of(l));
+                            }
+                        }
                     }
                 }
-            }
-        }
-        if shapes.is_empty() {
-            return Err(EngineError::Other(format!("{label}: select paths, compound paths, groups or text")));
-        }
-        if shapes.iter().any(|s| s.path.subpaths.iter().any(|sp| sp.anchors.iter().any(|a| !(a.p.x.is_finite() && a.p.y.is_finite())))) {
-            return Err(EngineError::Other("paths contain invalid coordinates".into()));
-        }
-        let results = po::pathfinder(op, &shapes);
+                if shapes.is_empty() {
+                    return Err(EngineError::Other(format!("{label}: select paths, compound paths, groups or text")));
+                }
+                if shapes.iter().any(|s| s.path.subpaths.iter().any(|sp| sp.anchors.iter().any(|a| !(a.p.x.is_finite() && a.p.y.is_finite())))) {
+                    return Err(EngineError::Other("paths contain invalid coordinates".into()));
+                }
+                if shapes.iter().map(|shape| shape.path.anchor_count()).sum::<usize>() > 50_000 {
+                    return Err(pathfinder_limit());
+                }
+                let results = po::pathfinder(op, &shapes);
+                Ok((styles, results))
+            })
+            .map_err(|_| pathfinder_limit())??;
         if results.iter().all(|r| r.path.is_empty()) {
             return Err(EngineError::Other(format!("{label} produced an empty result")));
         }
@@ -393,6 +413,10 @@ fn run_pf(s: &mut Session, op: PathfinderOp) -> Result<Value> {
         Ok(vec![nid])
     })?;
     Ok(ids_json(&ids))
+}
+
+fn pathfinder_limit() -> EngineError {
+    EngineError::Other("Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.".into())
 }
 
 // ---------- Offset Path ----------
@@ -951,4 +975,37 @@ fn divide_objects_below(s: &mut Session, _: &Value) -> Result<Value> {
         Ok(out)
     })?;
     Ok(ids_json(&ids))
+}
+
+#[cfg(test)]
+mod pathfinder_budget_tests {
+    use super::*;
+
+    #[test]
+    fn exhausted_unite_budget_does_not_change_document_or_selection() {
+        let mut s = Session::new();
+        s.execute("file.new", &json!({})).unwrap();
+        s.edit("Fixture", |d, sel| {
+            let layer = d.layers[0].id;
+            let mut ids = Vec::new();
+            for x in [0.0, 5.0] {
+                let path = vectorcraft_geom::PathData::from_bezpath(&vectorcraft_geom::Shape::to_path(
+                    &vectorcraft_geom::Rect::new(x, 0.0, x + 10.0, 10.0),
+                    0.1,
+                ));
+                let node = shape_node(d, path, None);
+                ids.push(d.insert(Some(layer), usize::MAX, node)?);
+            }
+            sel.set(ids);
+            Ok(())
+        })
+        .unwrap();
+        let before = s.doc().unwrap().doc.clone();
+        let selection = s.doc().unwrap().selection.clone();
+        let budget = po::ComputationBudget::new(2, std::time::Duration::from_secs(30));
+        assert!(run_pf_with_budget(&mut s, PathfinderOp::Unite, &budget).unwrap_err().to_string().contains("Original paths are unchanged"));
+        assert!(Arc::ptr_eq(&before, &s.doc().unwrap().doc));
+        assert_eq!(selection, s.doc().unwrap().selection);
+        assert!(run_pf(&mut s, PathfinderOp::Unite).is_ok());
+    }
 }

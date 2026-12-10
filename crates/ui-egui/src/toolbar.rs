@@ -29,7 +29,7 @@ const STRIP_BUTTON: egui::Vec2 = vec2(32.0, PITCH);
 
 /// The Basic toolbar: (category, slots); each slot is a flyout group (first = default).
 pub const BASIC: &[(&str, &[&[&str]])] = &[
-    ("Select", &[&["selection"], &["directSelection", "groupSelection"], &["lasso", "magicWand"]]),
+    ("Select", &[&["selection"], &["directSelection", "addAnchor", "deleteAnchor", "groupSelection"], &["lasso", "magicWand"]]),
     (
         "Shapes",
         &[
@@ -45,7 +45,7 @@ pub const BASIC: &[(&str, &[&[&str]])] = &[
             &["pencil", "smooth", "pathEraser", "join"],
             &["eraser", "scissors", "knife", "mirrorCut", "lineCut", "rectCut"],
             &["paintbrush", "blobBrush"],
-            &["pen", "addAnchor", "deleteAnchor", "anchorPoint"],
+            &["pen", "anchorPoint"],
             &["curvature"],
         ],
     ),
@@ -67,6 +67,12 @@ fn tip(t: &ToolInfo) -> String {
         Some(s) => format!("{} ({})", tl!(t.label), s),
         None => tl!(t.label).to_string(),
     }
+}
+
+/// Custom-painted controls still expose the translated tool name and selected state.
+fn tool_semantics(ui: &mut Ui, response: &egui::Response, tool: &ToolInfo, selected: bool) {
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, response.enabled(), selected, tip(tool)));
+    crate::widgets::focus_ring(ui, response, 6);
 }
 
 /// Slots of the current layout: (category label for the first slot of a category, tool ids).
@@ -205,7 +211,7 @@ fn body(app: &mut VectorcraftApp, ui: &mut Ui, cols: usize, floating: Option<egu
                     let shown_id = if slot.contains(&active) {
                         active.to_string()
                     } else {
-                        app.ui.slot_tool.get(slot[0]).cloned().unwrap_or_else(|| slot[0].to_string())
+                        app.ui.slot_tool.get(slot[0]).filter(|id| slot.contains(&id.as_str())).cloned().unwrap_or_else(|| slot[0].to_string())
                     };
                     let Some(shown) = tool_info(&shown_id).or_else(|| tool_info(slot[0])) else { continue };
                     let is_active = slot.contains(&active);
@@ -255,6 +261,7 @@ fn body(app: &mut VectorcraftApp, ui: &mut Ui, cols: usize, floating: Option<egu
                     } else if resp.clicked() {
                         app.select_tool(shown.id);
                     }
+                    tool_semantics(ui, &resp, shown, is_active);
                     resp.on_hover_text(tip(shown));
                 }
             });
@@ -602,6 +609,7 @@ fn tool_rows(ui: &mut Ui, t: &Tokens, active: &str, tools: &[String]) -> Option<
                 color,
             );
         }
+        tool_semantics(ui, &resp, tool, is_active);
         if resp.clicked() {
             chosen = Some(tool.id);
         }
@@ -634,6 +642,7 @@ fn tool_strip(ui: &mut Ui, t: &Tokens, active: &str, tools: &[String]) -> Option
         }
         let ir = egui::Rect::from_center_size(r.center(), vec2(18.0, 18.0));
         icons::paint(ui, icons::tool_icon(tool.icon), ir, if active == tool.id { t.text_strong } else { t.icon });
+        tool_semantics(ui, &resp, tool, active == tool.id);
         if resp.on_hover_text(tip(tool)).clicked() {
             chosen = Some(tool.id);
         }

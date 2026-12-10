@@ -655,7 +655,7 @@
 	Divide Slices…	切分切片…
 	Divide Vertically Into	垂直分割为
 	Do Not Move	不移动
-	Do you want to save the changes you made to “{name}”?	要存储对“{name}”所做的更改吗？
+	Do you want to save the changes you made to “{name}”?	关闭前要保存对“{name}”的更改吗？
 	Document	文档
 	Document Color Mode	文档颜色模式
 	Document Info	文档信息
@@ -671,7 +671,7 @@
 	Document Swatches	文档色板
 	Document Title:	文档标题：
 	Documents you create appear here.	创建过的文档将显示在这里。
-	Don't Save	不存储
+	Don't Save	不保存
 	Don't Show Center	不显示中心点
 	Done	完成
 	Dots	点线
@@ -2546,6 +2546,8 @@
 	SVG Filters	SVG 滤镜
 	SVG Interactivity	SVG 互动性
 	SVG Options	SVG 选项
+	Confirm SVG options to save {name}.	确认 SVG 选项后才会保存 {name}。
+	Saved {path} with {count} note(s): {note}	已保存 {path}（{count} 条提示）：{note}
 	SVG Profile:	SVG 配置文件：
 	Swap Fill and Stroke	交换填色和描边
 	Swap Fill and Stroke (Shift+X)	切换填色和描边 (Shift+X)
@@ -2896,7 +2898,7 @@
 	Yards	码
 	Yellow	黄
 	Your browser downloads the files (several as one .zip).	浏览器会下载这些文件 (多个文件打包为一个 .zip)。
-	Your changes will be lost if you don't save them.	如果不存储，你的更改将会丢失。
+	Your changes will be lost if you don't save them.	如果不保存，更改将会丢失。
 	Zig Zag…	锯齿化…
 	Zoom In	放大
 	Zoom Out	缩小
@@ -3526,3 +3528,28 @@ axis	Both	两者
 @msg	native image drag is unavailable	原生图片拖拽不可用
 @msg	no PNG was generated	未生成 PNG 图片
 @msg	no bounded image-transfer reader	图片互通读取服务不可用
+	Save cancelled. The original file was not changed.	已取消另存，原文件未更改。
+	File moved or deleted: {name}	文件已移动或删除：{name}
+	Locate File…	重新定位文件…
+	Remove from Recent Files	从最近文件移除
+	Removed from Recent Files	已从最近文件移除
+	Vector illustration	矢量绘图与图形设计
+	Your recent files will show here	打开的文件会显示在这里。
+
+	Follow System	跟随系统
+	Project has unsaved changes	有未保存的更改
+
+	Not saved yet	尚未保存
+	Standard SVG saves the artwork, but not all editing data. Enable Preserve Editing Capabilities or save a native copy to keep it.	标准 SVG 会保存图形，但无法保留全部编辑数据。若需要完整编辑能力，请启用“保留编辑功能”或另存为原生文件。
+
+	Manage	管理
+	Automatically clears every 30 days. Original files are kept.	每 30 天自动清除记录，不删除文件。
+	Remove Selected	移除所选
+	Deselect All	取消全选
+	No recent items	暂无最近使用记录。
+@msg	Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.	路径运算已停止：所选路径过于复杂。请分批合并，原路径没有改动。
+
+@msg	Cumulative layer release would create too many objects. Use Sequence or smaller groups. Original layers are unchanged.	累积释放会生成过多对象。请改用“顺序释放”或先分组，原图层没有改动。
+	Drag to preview smoothing. Enter applies it; Esc cancels.	拖动预览平滑效果。按回车应用，按 Esc 取消。
+	Select vector paths to smooth them with this slider.	选中矢量路径后，此滑块会平滑所选图形。
+@msg	Too many anchors for live smoothing. Select fewer paths.	选中的锚点太多，无法实时平滑。请减少选中的路径。

@@ -2,18 +2,18 @@
 
 ## 预览版支持范围
 
-macOS 当前预览版为 `0.7.0-kaleiform.19`，提供 **arm64 / Apple Silicon** 包，
+macOS 当前预览版为 `0.7.0-kaleiform.26`，提供 **arm64 / Apple Silicon** 包，
 最低系统声明为 macOS 11，实际交互测试在维护者当前 macOS 上进行，未逐一测试所有系统版本。
 Intel Mac 不能直接使用此 arm64 包。Windows x64 和 Linux x86_64 使用[独立桌面预览 18](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.18)。
 
 ## macOS 安装
 
-1. 从 [预览 19 Release](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/v0.7.0-kaleiform.19) 下载
-   `kaleiform-0.7.0-kaleiform.19-macos-arm64.dmg` 及 `SHA256SUMS.txt`。
+1. 从 [预览 26 Release](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/v0.7.0-kaleiform.26) 下载
+   `kaleiform-0.7.0-kaleiform.26-macos-arm64.dmg` 及 `SHA256SUMS.txt`。
 2. 可在下载目录运行下面命令，将结果与 `SHA256SUMS.txt` 中同名文件比较：
 
    ```sh
-   shasum -a 256 kaleiform-0.7.0-kaleiform.19-macos-arm64.dmg
+   shasum -a 256 kaleiform-0.7.0-kaleiform.26-macos-arm64.dmg
    ```
 
 3. 双击 DMG，把 **虹构.app** 拖至窗口中的 **Applications** 文件夹。

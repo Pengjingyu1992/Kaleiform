@@ -21,16 +21,13 @@ pub const TOOL_GROUPS: &[&[ToolInfo]] = &[
     &[t("selection", "Selection Tool", Some("V"), "tool-selection")],
     &[
         t("directSelection", "Direct Selection Tool", Some("A"), "tool-direct"),
+        t("addAnchor", "Add Anchor Point Tool", Some("+"), "tool-pen-add"),
+        t("deleteAnchor", "Delete Anchor Point Tool", Some("-"), "tool-pen-delete"),
         t("groupSelection", "Group Selection Tool", None, "tool-group-select"),
     ],
     &[t("magicWand", "Magic Wand Tool", Some("Y"), "tool-magic-wand")],
     &[t("lasso", "Lasso Tool", Some("Q"), "tool-lasso")],
-    &[
-        t("pen", "Pen Tool", Some("P"), "tool-pen"),
-        t("addAnchor", "Add Anchor Point Tool", Some("+"), "tool-pen-add"),
-        t("deleteAnchor", "Delete Anchor Point Tool", Some("-"), "tool-pen-delete"),
-        t("anchorPoint", "Anchor Point Tool", Some("Shift+C"), "tool-anchor"),
-    ],
+    &[t("pen", "Pen Tool", Some("P"), "tool-pen"), t("anchorPoint", "Anchor Point Tool", Some("Shift+C"), "tool-anchor")],
     &[t("curvature", "Curvature Tool", Some("Shift+~"), "tool-curvature")],
     &[
         t("type", "Type Tool", Some("T"), "tool-type"),

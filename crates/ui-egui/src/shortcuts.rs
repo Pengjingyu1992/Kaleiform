@@ -206,6 +206,14 @@ fn type_text(app: &mut VectorcraftApp, ctx: &egui::Context) {
 }
 
 pub fn handle(app: &mut VectorcraftApp, ctx: &egui::Context) {
+    if app.canvas.smooth_slider.is_some() {
+        let cancel = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape) || i.consume_key(Modifiers::COMMAND, Key::Z));
+        if cancel || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            crate::canvas::finish_smooth_slider(app, cancel);
+            ctx.stop_dragging();
+            return;
+        }
+    }
     // Followed before anything returns, so a key typed in a field isn't taken for a paste.
     let textless_paste = ctx.input(|i| app.paste_chord.textless_paste(&i.events));
     // A numeric field being scrubbed has the keyboard: Escape cancels the drag.

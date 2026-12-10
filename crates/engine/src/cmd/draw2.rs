@@ -1,6 +1,7 @@
 //! Commands backing the drawing tools (pencil, curvature, anchor tools, scissors, knife, eraser,
 //! blob brush, smooth, path eraser, join).
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use kurbo::{ParamCurve, ParamCurveNearest};
@@ -116,6 +117,15 @@ pub fn specs() -> Vec<CommandSpec> {
             "{points: [[x,y]…], radius?: pt (12), fidelity?: pt (2.5)} smooth selected paths near the drag → {ids, before, after}",
             has_selection,
             smooth_region
+        ),
+        cmd!(
+            "path.smoothSelection",
+            "Smooth",
+            [],
+            None,
+            "{amount: 0..1, round?: bool} smooth selected editable vector outlines without deleting anchors → {ids}",
+            has_selection,
+            smooth_selection
         ),
         cmd!(
             "path.joinScrub",
@@ -1043,6 +1053,358 @@ fn smooth_region(s: &mut Session, p: &Value) -> Result<Value> {
     v["before"] = json!(before);
     v["after"] = json!(after);
     Ok(v)
+}
+
+type SmoothPointKey = (u64, u64);
+fn smooth_key(p: Point) -> SmoothPointKey {
+    ((p.x + 0.0).to_bits(), (p.y + 0.0).to_bits())
+}
+
+struct RoundVertex {
+    original: Point,
+    proposed: Vec2,
+    neighbours: Option<(SmoothPointKey, SmoothPointKey)>,
+}
+
+/// Use a distance-weighted filter over the traced outline, then refit as a periodic cubic spline.
+/// Working in contour distance avoids weighting dense pixels more than long edges. The bounded
+/// walk protects interactive cost, even when a contour contains runs of zero-length edges.
+fn rounded_vertices(sp: &SubPath) -> Vec<RoundVertex> {
+    let n = sp.anchors.len();
+    let Some(first) = sp.anchors.first() else { return Vec::new() };
+    let bounds = sp.anchors.iter().fold(Rect::from_points(first.p, first.p), |r, a| r.union_pt(a.p));
+    let minor = bounds.width().min(bounds.height());
+    let radius = (minor * 0.24).min(35.0);
+    let sample = |i: usize, back: bool, mut d: f64| {
+        let mut j = i;
+        for _ in 0..24.min(n.saturating_sub(1)) {
+            if !sp.closed && ((back && j == 0) || (!back && j + 1 == n)) {
+                break;
+            }
+            let k = if back { (j + n - 1) % n } else { (j + 1) % n };
+            let (a, b) = (sp.anchors[j].p, sp.anchors[k].p);
+            let len = a.distance(b);
+            if len >= d && len > 1e-9 {
+                return a.lerp(b, d / len);
+            }
+            d -= len;
+            j = k;
+        }
+        sp.anchors[j].p
+    };
+    sp.anchors
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let endpoint = n < 3 || (!sp.closed && (i == 0 || i + 1 == n));
+            let p = a.p;
+            if endpoint {
+                return RoundVertex { original: p, proposed: Vec2::ZERO, neighbours: None };
+            }
+            let left = smooth_key(sp.anchors[(i + n - 1) % n].p);
+            let right = smooth_key(sp.anchors[(i + 1) % n].p);
+            let neighbours = Some((left.min(right), left.max(right)));
+            let mut move_by = Vec2::ZERO;
+            if radius > 0.01 {
+                for (at, w) in [(radius * 0.33, 0.38), (radius * 0.64, 0.34), (radius, 0.28)] {
+                    move_by += ((sample(i, true, at) - p) + (sample(i, false, at) - p)) * (w * 0.5);
+                }
+                let max_move = (minor * 0.17).min(11.0);
+                move_by *= (max_move / move_by.hypot().max(max_move)).min(1.0);
+            }
+            RoundVertex { original: p, proposed: move_by, neighbours }
+        })
+        .collect()
+}
+
+fn round_selection(s: &mut Session, ids: &[NodeId], plan: HashMap<NodeId, PathData>) -> Result<Value> {
+    if !ids.is_empty() {
+        let mut plan = plan;
+        s.edit("Smooth", |doc, _| {
+            doc.for_each_root_mut(ids, |node| {
+                if let (Some(path), NodeKind::Path { path: current, .. }) = (plan.remove(&node.id), &mut node.kind) {
+                    *current = path;
+                }
+            });
+            Ok(())
+        })?;
+    }
+    Ok(ids_json(ids))
+}
+
+/// At a colour seam, normalise the neighbours as an unordered pair. Matching contours get the
+/// same solved position and mirrored tangents. A branch with different neighbours is held at its
+/// original vertex and uses edge-aligned controls, so matching edges do not develop gaps.
+fn round_plan(paths: &[(NodeId, &PathData)], amount: f64) -> (Vec<NodeId>, HashMap<NodeId, PathData>) {
+    type Consensus = (Option<(SmoothPointKey, SmoothPointKey)>, bool, Vec2, u32);
+    let mut vertices = HashMap::<SmoothPointKey, Consensus>::new();
+    let samples: Vec<Vec<Vec<RoundVertex>>> = paths.iter().map(|(_, p)| p.subpaths.iter().map(rounded_vertices).collect()).collect();
+    for v in samples.iter().flatten().flatten() {
+        let record = vertices.entry(smooth_key(v.original)).or_insert((v.neighbours, false, Vec2::ZERO, 0));
+        record.1 |= record.0 != v.neighbours || v.neighbours.is_none();
+        record.2 += v.proposed;
+        record.3 += 1;
+    }
+    let strength = amount.powf(1.4);
+    let coord = |p: Point| {
+        let e = &vertices.get(&smooth_key(p));
+        e.filter(|e| !e.1).map_or(p, |e| p + e.2 * (1.0 / f64::from(e.3)))
+    };
+    let is_junction = |p: Point| vertices.get(&smooth_key(p)).is_some_and(|r| r.1);
+    let unit = |d: Vec2| (d.hypot() > 1e-9).then(|| d / d.hypot());
+    let mut ids = Vec::new();
+    let mut plan = HashMap::new();
+    for &(id, p) in paths {
+        let mut next = p.clone();
+        for (before, after) in p.subpaths.iter().zip(&mut next.subpaths) {
+            let n = before.anchors.len();
+            if n < 3 {
+                continue;
+            }
+            let pts: Vec<_> = before.anchors.iter().map(|a| coord(a.p)).collect();
+            for (i, old) in before.anchors.iter().enumerate() {
+                let q = pts[i];
+                let (left, right) = (pts[(i + n - 1) % n], pts[(i + 1) % n]);
+                let (v, w) = (q - left, right - q);
+                let tangent = match (unit(v), unit(w)) {
+                    (Some(v), Some(w)) => unit(v + w), // geometric bisector, independent of pixel spacing
+                    (v, w) => v.or(w),
+                };
+                let t = if is_junction(old.p) { None } else { tangent };
+                let mut hin = q - t.unwrap_or_else(|| unit(v).unwrap_or(Vec2::ZERO)) * (v.hypot() / 3.0);
+                let mut hout = q + t.unwrap_or_else(|| unit(w).unwrap_or(Vec2::ZERO)) * (w.hypot() / 3.0);
+                if !before.closed {
+                    if i == 0 {
+                        hin = old.h_in;
+                    }
+                    if i + 1 == n {
+                        hout = old.h_out;
+                    }
+                }
+                after.anchors[i] = Anchor::with_handles(old.p.lerp(q, strength), old.h_in.lerp(hin, strength), old.h_out.lerp(hout, strength));
+            }
+        }
+        if next != *p {
+            ids.push(id);
+            plan.insert(id, next);
+        }
+    }
+    (ids, plan)
+}
+
+// A separate operation from brush refitting: keep the topology and constrain the maximum motion
+// of each cubic control point. Previewing at 0 restores the interaction snapshot exactly.
+fn smooth_selection(s: &mut Session, p: &Value) -> Result<Value> {
+    const C: &str = "path.smoothSelection";
+    const MAX_ANCHORS: usize = 65_536;
+    let amount = f64_or(p, "amount", 0.0);
+    if !(0.0..=1.0).contains(&amount) {
+        return Err(bad(C, "amount must be within 0..1"));
+    }
+    let st = s.doc()?;
+    if amount == 0.0 || st.selection.is_empty() {
+        return Ok(ids_json(&[]));
+    }
+    let selected: HashSet<_> = st.selection.objects.iter().copied().collect();
+    let mut paths = Vec::new();
+    let mut count = 0usize;
+    fn gather<'a>(node: &'a Node, selected: &HashSet<NodeId>, inherited: bool, paths: &mut Vec<(NodeId, &'a PathData)>, count: &mut usize) {
+        if !node.visible || node.locked || node.is_template() || *count > MAX_ANCHORS {
+            return;
+        }
+        let active = inherited || selected.contains(&node.id);
+        if active && let NodeKind::Path { path, guide: false, clipping: false, live: None, .. } = &node.kind {
+            *count = count.saturating_add(path.anchor_count());
+            paths.push((node.id, path));
+        }
+        for child in node.children().into_iter().flatten() {
+            gather(child, selected, active, paths, count);
+        }
+    }
+    for layer in &st.doc.layers {
+        gather(layer, &selected, false, &mut paths, &mut count);
+    }
+    if count > MAX_ANCHORS {
+        return Err(EngineError::Other("Too many anchors for live smoothing. Select fewer paths.".into()));
+    }
+
+    if bool_or(p, "round", false) {
+        let (ids, plan) = round_plan(&paths, amount);
+        return round_selection(s, &ids, plan);
+    }
+
+    // Independently filled contours that share a vertex cannot move independently. Move only a
+    // confirmed pair in the same direction, with the exact same translation for every copy.
+    fn key(p: Point) -> (u64, u64) {
+        ((p.x + 0.0).to_bits(), (p.y + 0.0).to_bits())
+    }
+    let mut vertices = HashMap::new();
+    let mut shared = HashSet::new();
+    let mut incidence = HashMap::<_, usize>::new();
+    for (id, pd) in &paths {
+        for (i, sp) in pd.subpaths.iter().enumerate() {
+            for a in &sp.anchors {
+                let k = key(a.p);
+                *incidence.entry(k).or_default() += 1;
+                if *vertices.entry(k).or_insert((*id, i)) != (*id, i) {
+                    shared.insert(k);
+                }
+            }
+        }
+    }
+    let mut proposals = HashMap::<_, (Vec2, f64, u32)>::new();
+    let mut plan = HashMap::new();
+    let mut ids = Vec::new();
+    for &(id, pd) in &paths {
+        let mut next = pd.clone();
+        for (old, new) in pd.subpaths.iter().zip(&mut next.subpaths) {
+            let n = old.anchors.len();
+            if n < 3 {
+                continue;
+            }
+            // Traced artwork often contains pairs of opposite near-right turns joined by
+            // a single short edge. Relax those quantisation steps, not isolated corners.
+            let bounds = old.anchors.iter().fold(Rect::from_points(old.anchors[0].p, old.anchors[0].p), |r, a| r.union_pt(a.p));
+            let step_limit = (bounds.width().min(bounds.height()) * 0.1).min(9.0);
+            let turn_at = |i: usize| {
+                if !old.closed && (i == 0 || i + 1 == n) {
+                    return 0.0;
+                }
+                let a = old.anchors[i].p - old.anchors[(i + n - 1) % n].p;
+                let b = old.anchors[(i + 1) % n].p - old.anchors[i].p;
+                a.cross(b).atan2(a.dot(b)).to_degrees()
+            };
+            for (i, a) in old.anchors.iter().enumerate() {
+                if !old.closed && (i == 0 || i + 1 == n) {
+                    continue;
+                }
+                let k = key(a.p);
+                let coincident = shared.contains(&k);
+                let prev = old.anchors[(i + n - 1) % n].p;
+                let following = old.anchors[(i + 1) % n].p;
+                let (u, v) = (a.p - prev, following - a.p);
+                let (lu, lv) = (u.hypot(), v.hypot());
+                let chord = following - prev;
+                let length = chord.hypot();
+                if !length.is_finite() || length <= 0.01 || lu.min(lv) <= 0.05 {
+                    continue;
+                }
+                let angle = turn_at(i);
+                let turn = angle.abs();
+                let opposite = |neighbor: usize| {
+                    let other = turn_at(neighbor);
+                    (50.0..=108.0).contains(&other.abs()) && other.signum() != angle.signum()
+                };
+                let stair = (50.0..=108.0).contains(&turn)
+                    && (lu.max(lv) <= step_limit * 3.0)
+                    && ((lu <= step_limit && opposite((i + n - 1) % n)) || (lv <= step_limit && opposite((i + 1) % n)));
+                let weight = amount * if stair { 1.0 } else { ((70.0 - turn) / 45.0).clamp(0.0, 1.0) };
+                if weight <= 0.0 {
+                    continue;
+                }
+                // Fit a tangent across several pixels of a traced staircase, not just its
+                // immediate neighbours. This attenuates the alternating sawtooth instead of
+                // following it. Long-scale corners and individually drawn curves stay on the
+                // conservative path.
+                let step_sample = |back: bool, distance: f64| {
+                    let mut left = distance;
+                    let mut j = i;
+                    for _ in 0..8 {
+                        if !old.closed && ((back && j == 0) || (!back && j + 1 == n)) {
+                            break;
+                        }
+                        let k = if back { (j + n - 1) % n } else { (j + 1) % n };
+                        let (p, q) = (old.anchors[j].p, old.anchors[k].p);
+                        let len = p.distance(q);
+                        if len >= left {
+                            return p.lerp(q, left / len.max(1e-9));
+                        }
+                        left -= len;
+                        j = k;
+                    }
+                    old.anchors[j].p
+                };
+                let mut tangent = chord / length;
+                let mut target = a.p + (prev + tangent * u.dot(tangent).clamp(0.0, length) - a.p) * 0.7;
+                let mut limit = (lu.min(lv) * 0.22).min(1.75);
+                let mut de_stair = false;
+                if stair && !a.has_in() && !a.has_out() {
+                    let radius = (step_limit * 3.0).clamp(9.0, 25.0);
+                    let (l, r) = (step_sample(true, radius), step_sample(false, radius));
+                    let (to, from) = (a.p - l, r - a.p);
+                    let wide = r - l;
+                    let len = wide.hypot();
+                    // Sharp features must stay sharp at the scale of the whole feature.
+                    if len > 0.01 && to.cross(from).atan2(to.dot(from)).abs().to_degrees() < 58.0 {
+                        tangent = wide / len;
+                        target = l + tangent * to.dot(tangent).clamp(0.0, len);
+                        limit = (lu.min(lv) * 0.72).min(5.5);
+                        de_stair = true;
+                    }
+                }
+                let bounded = |delta: Vec2, cap: f64| delta * (cap / delta.hypot().max(cap)).min(1.0);
+                let motion = bounded(target - a.p, limit) * weight;
+                if coincident {
+                    // At a simple two-colour seam both contours must agree on the direction.
+                    // Defer the translation so the exact same movement reaches both copies.
+                    if de_stair && incidence.get(&k) == Some(&2) {
+                        let entry = proposals.entry(k).or_insert((Vec2::ZERO, 0.0, 0));
+                        entry.0 += motion;
+                        entry.1 += motion.hypot();
+                        entry.2 += 1;
+                    }
+                    continue;
+                }
+                let position = a.p + motion;
+                let h_in = target - tangent * (lu / 3.0);
+                let h_out = target + tangent * (lv / 3.0);
+                // Create short Bézier tangents, but don't drag existing handles far enough to
+                // erase a detail. The bound applies to each point of the rendered cubic too.
+                new.anchors[i] = Anchor::with_handles(
+                    position,
+                    a.h_in + bounded(h_in - a.h_in, limit) * weight,
+                    a.h_out + bounded(h_out - a.h_out, limit) * weight,
+                );
+            }
+        }
+        if next != *pd {
+            ids.push(id);
+            plan.insert(id, next);
+        }
+    }
+    if !proposals.is_empty() {
+        let mut motions = HashMap::new();
+        for (k, (sum, lengths, count)) in proposals {
+            if count == 2 && sum.hypot() >= 0.8 * lengths && sum.hypot() > 0.02 {
+                motions.insert(k, sum * 0.5);
+            }
+        }
+        for &(id, pd) in &paths {
+            if !pd.subpaths.iter().flat_map(|sub| &sub.anchors).any(|a| motions.contains_key(&key(a.p))) {
+                continue;
+            }
+            let next = plan.entry(id).or_insert_with(|| {
+                ids.push(id);
+                pd.clone()
+            });
+            for a in next.subpaths.iter_mut().flat_map(|sub| &mut sub.anchors) {
+                if let Some(motion) = motions.get(&key(a.p)) {
+                    a.translate(*motion);
+                }
+            }
+        }
+    }
+    if !ids.is_empty() {
+        s.edit("Smooth", |doc, _| {
+            doc.for_each_root_mut(&ids, |node| {
+                if let (Some(next), NodeKind::Path { path, .. }) = (plan.remove(&node.id), &mut node.kind) {
+                    *path = next;
+                }
+            });
+            Ok(())
+        })?;
+    }
+    Ok(ids_json(&ids))
 }
 
 // ---------- Join tool ----------

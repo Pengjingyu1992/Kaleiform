@@ -40,6 +40,11 @@ export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$HOME=/build/home
 export CARGO_PROFILE_RELEASE_STRIP=debuginfo
 IDENTITY="${MACOS_SIGN_IDENTITY:--}"
 SHORT_VERSION="${VERSION%%-*}"
+BUILD_VERSION="${KALEIFORM_MACOS_BUILD_VERSION:-$SHORT_VERSION}"
+if ! printf '%s\n' "$BUILD_VERSION" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$'; then
+  echo 'error: expected a numeric macOS bundle build version' >&2
+  exit 1
+fi
 # File-provider folders can attach FinderInfo to bundles while they are signed.
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/kaleiform-macos-package.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -108,7 +113,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$WORK/bin/vectorcraft" "$APP/Contents/MacOS/Kaleiform"
 cp "$WORK/bin/vectorcraft-cli" "$APP/Contents/MacOS/vectorcraft-cli"
 cp "$ROOT/assets/app-icon/kaleiform.icns" "$APP/Contents/Resources/Kaleiform.icns"
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" \
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" -e "s/@BUILD_VERSION@/$BUILD_VERSION/g" \
   -e "s/@BUILD_SHA@/${VECTORCRAFT_BUILD_SHA:-unknown}/g" \
   "$HERE/Info.plist.in" >"$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist"

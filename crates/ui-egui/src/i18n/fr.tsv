@@ -3825,3 +3825,26 @@ axis	Both	Les deux
 @msg	native image drag is unavailable	le glisser-déposer natif d’images est indisponible
 @msg	no PNG was generated	aucune image PNG n’a été générée
 @msg	no bounded image-transfer reader	aucun lecteur de transfert d’images à taille limitée
+
+	Not saved yet	Pas encore enregistré
+
+	Standard SVG saves the artwork, but not all editing data. Enable Preserve Editing Capabilities or save a native copy to keep it.	Le SVG standard enregistre le dessin, mais pas toutes les données de modification. Activez la conservation des fonctions d’édition ou enregistrez une copie dans le format natif pour les garder.
+
+@msg	Cumulative layer release would create too many objects. Use Sequence or smaller groups. Original layers are unchanged.	La répartition cumulative créerait trop d’objets. Utilisez le mode Séquence ou de plus petits groupes. Les calques d’origine sont inchangés.
+
+@msg	Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.	Opération de tracé interrompue : la sélection est trop complexe. Essayez des groupes plus petits. Les tracés d’origine sont inchangés.
+	Drag to preview smoothing. Enter applies it; Esc cancels.	Faites glisser pour prévisualiser le lissage. Entrée applique, Échap annule.
+	Select vector paths to smooth them with this slider.	Sélectionnez des tracés vectoriels pour les lisser avec ce curseur.
+@msg	Too many anchors for live smoothing. Select fewer paths.	Trop de points d’ancrage pour le lissage en direct. Sélectionnez moins de tracés.
+
+	Follow System	Suivre l’apparence du système
+	Confirm SVG options to save {name}.	Confirmez les options SVG pour enregistrer {name}.
+	File moved or deleted: {name}	Fichier déplacé ou supprimé : {name}
+	Locate File…	Localiser le fichier…
+	No recent items	Aucun élément récent
+	Project has unsaved changes	Le projet contient des modifications non enregistrées
+	Remove from Recent Files	Retirer des fichiers récents
+	Removed from Recent Files	Retiré des fichiers récents
+	Save cancelled. The original file was not changed.	Enregistrement annulé. Le fichier d’origine n’a pas été modifié.
+	Saved {path} with {count} note(s): {note}	{path} enregistré avec {count} remarque(s) : {note}
+	Vector illustration	Illustration vectorielle

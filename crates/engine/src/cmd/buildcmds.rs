@@ -668,6 +668,9 @@ fn trace_params(p: &Value) -> Result<tr::TraceParams> {
     if !params.fills && !params.strokes {
         return Err(bad("imageTrace.make", "Create needs fills, strokes or both"));
     }
+    if !(0.0..=100.0).contains(&params.smoothing) {
+        return Err(bad("imageTrace.make", "smoothing must be between 0 and 100"));
+    }
     if !(params.stroke_width.is_finite() && params.stroke_width > 0.0) {
         return Err(bad("imageTrace.make", "strokeWidth must be a positive number of pixels"));
     }

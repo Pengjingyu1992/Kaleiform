@@ -3236,3 +3236,26 @@ theme	Appearance	外観
 @msg	native image drag is unavailable	ネイティブの画像ドラッグを利用できません
 @msg	no PNG was generated	PNG 画像が生成されませんでした
 @msg	no bounded image-transfer reader	画像転送の読み込みサービスがありません
+
+	Not saved yet	未保存
+
+	Standard SVG saves the artwork, but not all editing data. Enable Preserve Editing Capabilities or save a native copy to keep it.	標準の SVG でアートワークは保存されますが、一部の編集データは保持されません。編集機能を保持するか、ネイティブ形式でも保存してください。
+
+@msg	Cumulative layer release would create too many objects. Use Sequence or smaller groups. Original layers are unchanged.	累積でレイヤーに分配すると、オブジェクトが多くなりすぎます。連続モードを使うか、小さなグループに分けてください。元のレイヤーは変更されていません。
+
+@msg	Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.	パスの演算を中止しました。選択範囲が複雑すぎます。小さなグループに分けてください。元のパスは変更されていません。
+	Drag to preview smoothing. Enter applies it; Esc cancels.	ドラッグしてプレビューします。Enter で適用、Esc で取り消します。
+	Select vector paths to smooth them with this slider.	ベクターパスを選ぶと、このスライダーで滑らかにできます。
+@msg	Too many anchors for live smoothing. Select fewer paths.	アンカーが多すぎてリアルタイムで滑らかにできません。選択したパスを減らしてください。
+
+	Follow System	システムに合わせる
+	Confirm SVG options to save {name}.	{name} を保存するには SVG オプションを確定してください。
+	File moved or deleted: {name}	ファイルが移動または削除されました：{name}
+	Locate File…	ファイルを探す…
+	No recent items	最近使った項目はありません
+	Project has unsaved changes	プロジェクトに未保存の変更があります
+	Remove from Recent Files	最近使ったファイルから削除
+	Removed from Recent Files	最近使ったファイルから削除しました
+	Save cancelled. The original file was not changed.	保存をキャンセルしました。元のファイルは変更されていません。
+	Saved {path} with {count} note(s): {note}	{path} を保存しました（注記 {count} 件）：{note}
+	Vector illustration	ベクターイラスト

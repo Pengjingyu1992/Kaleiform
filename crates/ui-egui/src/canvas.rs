@@ -197,6 +197,96 @@ pub fn fit(app: &mut VectorcraftApp, how: &str) {
     }
 }
 
+pub(crate) fn finish_smooth_slider(app: &mut VectorcraftApp, cancel: bool) {
+    if let Some((uid, _)) = app.canvas.smooth_slider.take()
+        && app.session.active().is_some_and(|d| d.uid == uid)
+        && app.session.in_interaction()
+    {
+        let r = if cancel { app.session.cancel_interaction() } else { app.session.commit_interaction() };
+        if let Err(e) = r {
+            app.error(e.to_string());
+        }
+    }
+}
+
+fn smooth_hud(app: &mut VectorcraftApp, ui: &Ui, canvas: egui::Rect) -> Option<egui::Rect> {
+    if app.session.tool_id() != "smooth" || app.ui.dialog.is_some() || app.ui.screen_mode >= 3 || canvas.width() < 150.0 {
+        finish_smooth_slider(app, false);
+        return None;
+    }
+    let t = Tokens::get(ui.ctx());
+    let selected = app.session.active().filter(|d| !d.selection.is_empty()).map(|d| d.uid);
+    if let Some((uid, _)) = app.canvas.smooth_slider
+        && (selected != Some(uid) || !app.session.in_interaction())
+    {
+        finish_smooth_slider(app, true);
+    }
+    let mut strength = app.canvas.smooth_slider.map_or(0, |(_, value)| value);
+    let busy = app.session.tool_busy() || (app.session.in_interaction() && app.canvas.smooth_slider.is_none());
+    let mut apply = false;
+    let mut full_round = false;
+    let popup = egui::Area::new(egui::Id::new("smooth-strength-hud"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(canvas.left_top() + vec2(12.0, 12.0))
+        .show(ui.ctx(), |ui| {
+            egui::Frame::NONE
+                .fill(t.panel)
+                .stroke(Stroke::new(1.0, t.divider))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .shadow(egui::epaint::Shadow { offset: [0, 2], blur: 8, spread: 0, color: Color32::from_black_alpha(65) })
+                .show(ui, |ui| {
+                    let title = ui
+                        .horizontal(|ui| {
+                            let title = ui.label(egui::RichText::new(tl!("Smooth Tool")).font(theme::semibold(11.5)).color(t.text));
+                            apply = ui.add_enabled(app.canvas.smooth_slider.is_some(), egui::Button::new(tl!("Apply")).small()).clicked();
+                            title
+                        })
+                        .inner;
+                    ui.spacing_mut().slider_width = (canvas.width() - 150.0).clamp(37.0, 96.0);
+                    let tip = if selected.is_some() {
+                        tl!("Drag to preview smoothing. Enter applies it; Esc cancels.")
+                    } else {
+                        tl!("Select vector paths to smooth them with this slider.")
+                    };
+                    ui.horizontal(|ui| {
+                        let changed = ui
+                            .add_enabled(!busy && selected.is_some(), egui::Slider::new(&mut strength, 0..=100).suffix("%").trailing_fill(true))
+                            .labelled_by(title.id)
+                            .on_hover_text(tip)
+                            .changed();
+                        full_round = ui.add_enabled(!busy && selected.is_some(), egui::Button::new("100%").small()).clicked();
+                        changed
+                    })
+                    .inner
+                })
+                .inner
+        });
+    if full_round {
+        strength = 100;
+    }
+    if let Some(uid) = selected {
+        if (popup.inner || full_round) && !busy && (strength != 0 || app.canvas.smooth_slider.is_some()) {
+            let r = (|| {
+                if app.canvas.smooth_slider.is_none() {
+                    app.session.begin_interaction("Smooth")?;
+                }
+                app.canvas.smooth_slider = Some((uid, strength));
+                app.session.preview("path.smoothSelection", &json!({"amount": f64::from(strength) / 100.0, "round": true}))
+            })();
+            if let Err(e) = r {
+                finish_smooth_slider(app, true);
+                app.error(e.to_string());
+            }
+        }
+        if apply {
+            finish_smooth_slider(app, false);
+            ui.ctx().request_repaint();
+        }
+    }
+    Some(popup.response.rect)
+}
+
 pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let full = ui.available_rect_before_wrap();
@@ -213,11 +303,13 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         app.ui.home = None;
     }
     if crate::menus::home_showing(app) {
+        finish_smooth_slider(app, false);
         home(app, ui, full);
         return;
     }
     app.recent.leave();
     if app.session.active().is_none() {
+        finish_smooth_slider(app, true);
         // No document and Show The Home Screen When No Documents Are Open off: an empty window.
         ui.painter().rect_filled(full, 0.0, t.panel_darker);
         return;
@@ -228,10 +320,20 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     if !fitted {
         fit(app, "view.fitArtboard");
     }
+    let smooth_hud = smooth_hud(app, ui, rect);
     let resp = ui.interact(rect, egui::Id::new("canvas"), Sense::click_and_drag());
+    // A drag already begun on the canvas still gets its release. A new press on
+    // the HUD cannot brush the art beneath it, even on its first displayed frame.
+    let over_hud = smooth_hud.is_some_and(|r| ui.input(|i| i.pointer.interact_pos().is_some_and(|p| r.contains(p))))
+        && ui.data(|d| d.get_temp::<Drag>(drag_id()).is_none());
+    if !over_hud && resp.hovered() && ui.input(|i| i.pointer.any_pressed()) {
+        finish_smooth_slider(app, false);
+    }
     // A press on the canvas while the context menu is open only closes it (a drag too, which egui
     // alone would leave open); the tool doesn't get it.
-    if resp.context_menu_opened() && resp.hovered() && ui.input(|i| i.pointer.any_pressed()) {
+    if over_hud {
+        app.hover_doc = None;
+    } else if resp.context_menu_opened() && resp.hovered() && ui.input(|i| i.pointer.any_pressed()) {
         egui::Popup::close_all(ui.ctx());
     } else {
         handle_input(app, ui, &resp, rect);
@@ -241,12 +343,20 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     if app.ui.view.rulers && app.ui.screen_mode < 3 {
         ruler_guides(app, ui, full, rect, &xf);
     }
-    panel_drop(app, ui, &resp, &xf);
-    context_menu(app, &resp, &xf);
+    if !over_hud {
+        panel_drop(app, ui, &resp, &xf);
+        context_menu(app, &resp, &xf);
+    }
     crate::move_preview::begin_frame(app, ui.ctx());
     let painter = ui.painter_at(rect);
     let epoch = raster_epoch(app);
     let Some(st) = app.session.active() else { return };
+    // A dense path's drawing is much more expensive than its precise anchor overlay. During a
+    // direct anchor drag retain the last raster, update the selected point immediately, and
+    // rasterize the new shape once on release rather than queueing a full image for each move.
+    let dense_anchor_preview = app.session.tool_id() == "directSelection"
+        && app.session.in_interaction()
+        && st.selection.anchors.keys().any(|id| st.doc.node(*id).and_then(|n| n.path_data()).is_some_and(|p| p.anchor_count() >= 64_000));
     let doc = st.doc.clone();
     let mask_view = st.shown_mask();
 
@@ -329,7 +439,7 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     }
     if let Some(done) = app.canvas.worker.as_mut().and_then(|w| w.poll())
         && done.key.doc == key.doc
-        && done.key.revision == key.revision
+        && (done.key.revision == key.revision || dense_anchor_preview)
     {
         upload(app, ui.ctx(), &done.img, &done.key);
         app.canvas.failed = None;
@@ -369,7 +479,11 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         ..opts
     };
     let previewing = crate::move_preview::submit(app, &key, w, h, view, &opts);
-    if !previewing && (app.canvas.key.as_ref() != Some(&key) || app.canvas.texture.is_none()) && app.canvas.failed.as_ref() != Some(&key) {
+    if !dense_anchor_preview
+        && !previewing
+        && (app.canvas.key.as_ref() != Some(&key) || app.canvas.texture.is_none())
+        && app.canvas.failed.as_ref() != Some(&key)
+    {
         // First frames/switches use paper as a placeholder; never block on an unknown document.
         // Light interaction previews stay synchronous so overlays do not get ahead of the artwork.
         let same_doc = app.canvas.key.as_ref().is_some_and(|k| k.doc == key.doc);
@@ -481,7 +595,7 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     }
 
     // Selection visuals and tool overlays.
-    if app.ui.view.edges {
+    if app.ui.view.edges && app.canvas.smooth_slider.is_none() {
         hover_highlight(app, &painter, &xf);
         selection_overlay(app, &painter, &xf);
         if app.ui.view.text_threads {
@@ -1332,7 +1446,8 @@ const KEY_OUTLINE: f32 = 2.5;
 /// The most anchor points the selection's outlines and anchors, and the hover highlight, are drawn
 /// for: an Image Trace of a photo selects hundreds of thousands of paths at once, whose outlines
 /// would make a mesh larger than the GPU takes in one buffer (#525).
-const OVERLAY_MAX_ANCHORS: usize = 100_000;
+// GPU cost includes outline segments, one rectangle per anchor and optional handle geometry.
+const OVERLAY_MAX_ANCHORS: usize = 12_000;
 
 type OverlayNode = (Arc<Node>, Color32);
 
@@ -1762,6 +1877,38 @@ fn selection_overlay(app: &mut VectorcraftApp, p: &egui::Painter, xf: &Xf) {
     if let Some((b, (_, color))) = big_bounds.zip(query.nodes.first()) {
         stroke_path(p, &vectorcraft_geom::shapes::rectangle(b).to_bezpath(), xf, Stroke::new(1.0, *color));
     }
+    if big && direct {
+        // Geometry remains editable at full precision. Keep explicitly selected anchors visible
+        // even when the dense outline itself is replaced with selection bounds.
+        let clip = p.clip_rect().expand(8.0);
+        let mut remaining = 512;
+        for (owner, color) in &query.nodes {
+            if remaining == 0 {
+                break;
+            }
+            let Some(picked) = st.selection.partial(owner.id) else { continue };
+            let NodeKind::Path { path, .. } = &owner.kind else { continue };
+            for &(si, ai) in picked.iter().take(remaining) {
+                let Some(a) = path.subpaths.get(si).and_then(|sp| sp.anchors.get(ai)) else { continue };
+                let sp = xf.to_screen(a.p);
+                if !clip.contains(sp) {
+                    continue;
+                }
+                anchor_square(p, sp, selected_anchor(*color), true, anchor(true));
+                if picked.len() == 1 || app.session.prefs.show_handles_multiple_anchors {
+                    for h in [a.h_in, a.h_out] {
+                        if h.distance(a.p) <= 1e-6 {
+                            continue;
+                        }
+                        let hp = xf.to_screen(h);
+                        p.line_segment([sp, hp], Stroke::new(1.0, *color));
+                        look.draw(p, hp, *color);
+                    }
+                }
+                remaining -= 1;
+            }
+        }
+    }
     // The key object (Align to Key Object): its outline drawn thicker, or its bounds when it has
     // too many paths to outline.
     if let Some((k, n)) = st.selection.key.and_then(|k| Some((k, st.doc.node(k)?))) {
@@ -1967,31 +2114,54 @@ fn draw_overlays(p: &egui::Painter, xf: &Xf, overlays: &[Overlay], t: &Tokens, l
 }
 
 /// The Home screen (`app.home`; with no document open, unless its preference is off).
+pub(crate) fn family_surface(dark: bool) -> Color32 {
+    if dark { Color32::from_rgb(30, 30, 32) } else { Color32::from_rgb(245, 245, 247) }
+}
+
 fn home(app: &mut VectorcraftApp, ui: &mut Ui, rect: egui::Rect) {
     let t = Tokens::get(ui.ctx());
-    ui.painter().rect_filled(rect, 0.0, t.panel_darker);
-    let inner = rect.shrink2(vec2((rect.width() - 820.0).max(32.0) / 2.0, 32.0));
+    ui.painter().rect_filled(rect, 0.0, family_surface(t.dark));
+    let width = (rect.width() - 48.0).clamp(160.0, 500.0);
+    let top = rect.top() + ((rect.height() - 392.0) * 0.38).clamp(15.0, 150.0);
+    let inner = egui::Rect::from_min_max(pos2(rect.center().x - width / 2.0, top), pos2(rect.center().x + width / 2.0, rect.bottom() - 12.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
-    egui::ScrollArea::vertical().id_salt("home-content").auto_shrink([false, false]).show(&mut child, |ui| home_content(app, ui));
+    egui::ScrollArea::vertical().id_salt("home-content").auto_shrink([false, true]).show(&mut child, |ui| {
+        egui::Frame::NONE
+            .fill(if t.dark { Color32::from_rgb(38, 38, 40) } else { Color32::from_rgb(252, 252, 253) })
+            .stroke(Stroke::new(1.0, if t.dark { Color32::from_gray(62) } else { Color32::from_gray(230) }))
+            .corner_radius(18)
+            .inner_margin(24)
+            .show(ui, |ui| {
+                ui.set_min_width((width - 48.0).max(100.0));
+                home_content(app, ui);
+            });
+    });
 }
 
 fn home_content(app: &mut VectorcraftApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    if crate::workspace::enabled(app) {
-        let (logo, _) = ui.allocate_exact_size(vec2(64.0, 64.0), Sense::hover());
-        crate::brand::paint_logo(ui, logo);
-        ui.add_space(16.0);
-    }
-    ui.label(egui::RichText::new(tl!("Welcome to Kaleiform")).font(theme::semibold(26.0)).color(t.text));
-    ui.add_space(4.0);
-    ui.label(egui::RichText::new(tl!("Vector illustration — fast, open, scriptable.")).size(14.0).color(t.text_dim));
-    ui.add_space(18.0);
     ui.horizontal(|ui| {
-        if widgets::primary_button(ui, tl!("New file")).clicked() {
+        let (logo, _) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::hover());
+        crate::brand::paint_logo(ui, logo);
+        ui.add_space(8.0);
+        ui.vertical(|ui| {
+            ui.label(egui::RichText::new(tl!("Kaleiform")).font(theme::semibold(22.0)).color(t.text));
+            ui.label(egui::RichText::new(tl!("Vector illustration")).size(12.0).color(t.text_dim));
+        });
+    });
+    ui.add_space(15.0);
+    ui.horizontal(|ui| {
+        let button = |s: &str, filled| {
+            egui::Button::new(egui::RichText::new(s).size(13.0).color(if filled { Color32::WHITE } else { t.text }))
+                .fill(if filled { Color32::from_rgb(0, 114, 230) } else { if t.dark { Color32::from_gray(64) } else { Color32::from_gray(244) } })
+                .stroke(Stroke::new(1.0, if filled { Color32::from_rgb(0, 114, 230) } else { t.border }))
+                .corner_radius(16)
+                .min_size(vec2(120.0, 32.0))
+        };
+        if ui.add(button(tl!("New file"), true)).clicked() {
             app.run("file.newDialog", json!({})).ok();
         }
-        ui.add_space(8.0);
-        if widgets::secondary_button(ui, tl!("Open")).clicked() {
+        if ui.add(button(tl!("Open"), false)).clicked() {
             app.run("file.open", json!({})).ok();
         }
     });
@@ -2012,25 +2182,47 @@ fn home_notice(app: &mut VectorcraftApp, ui: &mut Ui) {
     ui.add_space(12.0);
     let mut retry = false;
     let mut close = false;
+    let mut relocate = false;
+    let mut remove = false;
+    let recent_path = notice.retry_path.as_ref().filter(|path| app.ui.recent_files.contains(path)).cloned();
+    #[cfg(not(target_arch = "wasm32"))]
+    let missing = recent_path.as_ref().is_some_and(|path| std::fs::metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound));
+    #[cfg(target_arch = "wasm32")]
+    let missing = false;
     ui.horizontal_top(|ui| {
-        let controls = if notice.retry_path.is_some() { 56.0 } else { 28.0 };
+        let controls = if missing {
+            84.0
+        } else if notice.retry_path.is_some() {
+            56.0
+        } else {
+            28.0
+        };
         ui.allocate_ui(egui::vec2((ui.available_width() - controls).max(40.0), 24.0), |ui| {
             let detail = crate::i18n::msg(&notice.message);
             let (message, tip) = if let Some(path) = &notice.retry_path {
                 let name = vectorcraft_engine::cmd::fileio::file_name(path);
-                (crate::i18n::fmt(tl!("Could not open {name}"), &[("name", &name)]), format!("{path}\n{detail}"))
+                let label = if missing { tl!("File moved or deleted: {name}") } else { tl!("Could not open {name}") };
+                (crate::i18n::fmt(label, &[("name", &name)]), format!("{path}\n{detail}"))
             } else {
                 (detail.clone(), detail)
             };
             ui.add(egui::Label::new(egui::RichText::new(&message).size(12.0).color(if notice.error { t.error } else { t.text_dim })).truncate())
                 .on_hover_text(tip);
         });
-        if notice.retry_path.is_some() {
+        if missing {
+            relocate = widgets::icon_button(ui, "folder-open", tl!("Locate File…"), false, 24.0).clicked();
+            remove = widgets::icon_button(ui, "trash-2", tl!("Remove from Recent Files"), false, 24.0).clicked();
+        } else if notice.retry_path.is_some() {
             retry = widgets::icon_button(ui, "rotate-cw", tl!("Retry Open"), false, 24.0).clicked();
         }
         close = widgets::icon_button(ui, "x", tl!("Dismiss Message"), false, 24.0).clicked();
     });
-    if close {
+    if remove && let Some(path) = recent_path {
+        crate::io::forget_recent(app, &path);
+        app.status(tl!("Removed from Recent Files"));
+    } else if relocate {
+        let _ = app.run("file.open", json!({}));
+    } else if close {
         app.ui.home_notice = None;
     } else if retry && let Some(path) = notice.retry_path {
         // open_path reports a new failure in the same notice.
@@ -2040,58 +2232,148 @@ fn home_notice(app: &mut VectorcraftApp, ui: &mut Ui) {
 
 /// Recent files use fitted previews; only the tooltip exposes a full path.
 fn recent(app: &mut VectorcraftApp, ui: &mut Ui) {
-    const SHOWN: usize = 6;
-    let files: Vec<String> = crate::io::recent_files(app).iter().take(SHOWN).cloned().collect();
-    app.recent.sync(&files, ui.ctx(), app.services.read_preview.clone());
-    if files.is_empty() {
+    let t = Tokens::get(ui.ctx());
+    ui.add_space(12.0);
+    ui.separator();
+    ui.add_space(5.0);
+    let (managing, changed) = recent_manager(ui, &mut app.ui.recent_files, t.text);
+    if changed {
+        app.ui.recent_prefs_dirty = true;
+    }
+    if managing {
         return;
     }
-    let t = Tokens::get(ui.ctx());
-    ui.add_space(28.0);
-    ui.label(egui::RichText::new(tl!("Recent Files")).font(theme::semibold(14.0)).color(t.text));
-    ui.add_space(8.0);
-    let width = ui.available_width().min(168.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
-        for path in files {
-            let name = vectorcraft_engine::cmd::fileio::file_name(&path);
-            let (rect, response) = ui.allocate_exact_size(vec2(width, 148.0), Sense::click());
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
-            if response.gained_focus() {
-                response.scroll_to_me(None);
+    let files: Vec<String> = crate::io::recent_files(app).iter().take(5).cloned().collect();
+    app.recent.sync(&files, ui.ctx(), app.services.read_preview.clone());
+    if files.is_empty() {
+        ui.label(egui::RichText::new(tl!("No recent items")).size(12.0).color(t.text_dim));
+    }
+    for path in files {
+        let name = vectorcraft_engine::cmd::fileio::file_name(&path);
+        let (r, response) = ui.allocate_exact_size(vec2(ui.available_width().max(50.0), 29.0), Sense::click());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+        if response.hovered() || response.has_focus() {
+            ui.painter().rect(r, 6.0, t.hover, Stroke::new(if response.has_focus() { 2.0 } else { 0.0 }, t.accent), StrokeKind::Inside);
+        }
+        let icon = egui::Rect::from_center_size(r.left_center() + vec2(11.0, 0.0), vec2(15.0, 15.0));
+        if let Some(preview) = app.recent.texture(&path, ui.ctx()) {
+            let dim = preview.size_vec2();
+            let factor = (icon.width() / dim.x).min(icon.height() / dim.y);
+            ui.painter().image(
+                preview.id(),
+                egui::Rect::from_center_size(icon.center(), dim * factor),
+                egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        } else {
+            crate::icons::paint(ui, "file", icon, t.icon);
+        }
+        let label = egui::Rect::from_min_max(r.min + vec2(27.0, 0.0), r.max);
+        ui.painter().with_clip_rect(label).text(label.left_center(), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(12.0), t.text);
+        if response.on_hover_text(&path).clicked() {
+            let _ = crate::io::open_path(app, &path);
+            break;
+        }
+    }
+}
+
+const RECENT_SWEEP_SECONDS: u64 = 30 * 24 * 60 * 60;
+
+// The saved checkpoint is independent of document timestamps. An existing list
+// gets a full first cycle on migration; a backward clock jump resets the baseline.
+fn sweep_recent(now: u64, last: &mut u64, paths: &mut Vec<String>) -> bool {
+    if now == 0 || (*last != 0 && now >= *last && now - *last < RECENT_SWEEP_SECONDS) {
+        return false;
+    }
+    let due = *last != 0 && now >= *last;
+    *last = now;
+    if due {
+        paths.clear();
+    }
+    true
+}
+
+pub(crate) fn check_recent_period(ctx: &egui::Context, last: &mut u64, paths: &mut Vec<String>) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+        ctx.request_repaint_after(Duration::from_secs(60));
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|age| age.as_secs()).unwrap_or_default();
+        sweep_recent(now, last, paths)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (ctx, last, paths);
+        false
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn recent_cycle_keeps_migrated_entries_then_clears_on_deadline() {
+    let mut paths = vec!["fixture.svg".to_string()];
+    let mut last = 0;
+    assert!(sweep_recent(1000, &mut last, &mut paths));
+    assert!(!paths.is_empty());
+    assert!(!sweep_recent(999 + RECENT_SWEEP_SECONDS, &mut last, &mut paths));
+    assert!(sweep_recent(1000 + RECENT_SWEEP_SECONDS, &mut last, &mut paths));
+    assert!(paths.is_empty());
+    paths.push("new.svg".to_string());
+    assert!(sweep_recent(900, &mut last, &mut paths));
+    assert_eq!(paths, vec!["new.svg".to_string()]);
+}
+
+fn recent_manager(ui: &mut egui::Ui, paths: &mut Vec<String>, text: egui::Color32) -> (bool, bool) {
+    use std::collections::BTreeSet;
+    let id = ui.make_persistent_id("family-recent-manager");
+    let (mut managing, mut selected) = ui.data_mut(|d| d.get_temp::<(bool, BTreeSet<String>)>(id).unwrap_or_default());
+    selected.retain(|path| paths.contains(path));
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(tl!("Recent")).font(theme::semibold(13.0)).color(text));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let label = if managing { tl!("Done") } else { tl!("Manage") };
+            if ui.add_enabled(managing || !paths.is_empty(), egui::Link::new(label)).clicked() {
+                managing = !managing;
+                selected.clear();
             }
-            if response.hovered() || response.has_focus() {
-                ui.painter().rect(rect, 6.0, t.hover, Stroke::new(if response.has_focus() { 2.0 } else { 1.0 }, t.accent), StrokeKind::Inside);
+        });
+    });
+    let mut changed = false;
+    if managing {
+        ui.label(egui::RichText::new(tl!("Automatically clears every 30 days. Original files are kept.")).size(11.0).weak());
+        ui.horizontal(|ui| {
+            let all = !paths.is_empty() && paths.iter().all(|p| selected.contains(p));
+            let label = if all { tl!("Deselect All") } else { tl!("Select All") };
+            if ui.add_enabled(!paths.is_empty(), egui::Button::new(label)).clicked() {
+                if all {
+                    selected.clear();
+                } else {
+                    selected.extend(paths.iter().cloned());
+                }
             }
-            let preview = egui::Rect::from_min_max(rect.min + vec2(8.0, 8.0), rect.right_top() + vec2(-8.0, 116.0));
-            ui.painter().rect_filled(preview, 2.0, t.pasteboard);
-            if let Some(texture) = app.recent.texture(&path, ui.ctx()) {
-                let size = texture.size_vec2();
-                let scale = (preview.width() / size.x).min(preview.height() / size.y);
-                ui.painter().image(
-                    texture.id(),
-                    egui::Rect::from_center_size(preview.center(), size * scale),
-                    egui::Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            } else {
-                crate::icons::paint(ui, "file", egui::Rect::from_center_size(preview.center() - vec2(0.0, 8.0), vec2(28.0, 28.0)), t.icon);
-                let ext = vectorcraft_engine::cmd::fileio::extension(&path).to_uppercase();
-                ui.painter().text(preview.center() + vec2(0.0, 20.0), egui::Align2::CENTER_CENTER, ext, theme::semibold(11.0), t.text_dim);
+            if ui.add_enabled(!selected.is_empty(), egui::Button::new(tl!("Remove Selected"))).clicked() {
+                paths.retain(|path| !selected.contains(path));
+                selected.clear();
+                changed = true;
             }
-            let label_rect = egui::Rect::from_min_size(rect.min + vec2(8.0, 122.0), vec2(width - 16.0, 20.0));
-            let mut job = egui::text::LayoutJob::simple(name, egui::FontId::proportional(12.0), t.text, label_rect.width());
-            job.wrap.max_rows = 1;
-            job.wrap.break_anywhere = true;
-            job.wrap.overflow_character = Some('\u{2026}');
-            ui.painter().galley(label_rect.min, ui.painter().layout_job(job), t.text);
-            if response.on_hover_text(&path).clicked() {
-                // open_path keeps failures visible with a retry action.
-                let _ = crate::io::open_path(app, &path);
-                break;
+        });
+        if paths.is_empty() {
+            ui.label(egui::RichText::new(tl!("No recent items")).size(12.0).weak());
+        }
+        for path in paths.iter() {
+            let mut checked = selected.contains(path);
+            let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path);
+            if ui.checkbox(&mut checked, egui::RichText::new(name).size(13.0)).on_hover_text(path).changed() {
+                if checked {
+                    selected.insert(path.clone());
+                } else {
+                    selected.remove(path);
+                }
             }
         }
-    });
+    }
+    ui.data_mut(|d| d.insert_temp(id, (managing, selected)));
+    (managing, changed)
 }
 
 fn kurbo_flatten(p: &BezPath, tol: f64, f: &mut impl FnMut(PathEl)) {
@@ -2520,7 +2802,7 @@ mod tests {
         sel.anchors.insert(id, [(0, 0), (999, 999)].into_iter().collect());
         let (mesh, shapes) = overlay_output(&mut app, false);
         assert_small_mesh(&mesh);
-        assert_eq!(shapes.iter().filter(|s| matches!(s, Shape::Circle(_))).count(), 0, "dense anchor handles are omitted");
+        assert_eq!(shapes.iter().filter(|s| matches!(s, Shape::Circle(_))).count(), 2, "only the explicitly selected anchor has visible handles");
         assert_eq!(app.session.active().unwrap().selection.objects, [id]);
         assert!(app.session.active().unwrap().doc.node(id).is_some());
     }
@@ -2530,6 +2812,58 @@ mod tests {
         let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))), events, ..Default::default() };
         let mut out = ctx.run_ui(raw, |ui| show(app, ui));
         out.textures_delta.clear();
+    }
+
+    #[test]
+    fn smooth_hud_live_preview_full_selection_and_one_undo() {
+        let mut app = VectorcraftApp::new(Session::new(), Default::default());
+        app.run("file.new", json!({"width": 320, "height": 240})).unwrap();
+        app.run("path.create", json!({"d": "M20 42L40 39L60 42L80 39L100 42L120 39L140 42Z"})).unwrap();
+        app.run("path.create", json!({"d": "M20 72L40 69L60 72L80 69L100 72L120 69L140 72"})).unwrap();
+        app.run("select.all", json!({})).unwrap();
+        app.select_tool("smooth");
+        let original = app.session.active().unwrap().doc.clone();
+        let fidelity = app.session.tool_options()["fidelity"].as_f64().unwrap();
+        let history = app.session.active().unwrap().history.undo.len();
+        let ctx = egui::Context::default();
+        theme::install_fonts(&ctx);
+        ctx.enable_accesskit();
+        for _ in 0..4 {
+            frame(&mut app, &ctx, vec![]);
+        }
+        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))), ..Default::default() };
+        let mut out = ctx.run_ui(raw, |ui| show(&mut app, ui));
+        out.textures_delta.clear();
+        let tree = out.platform_output.accesskit_update.unwrap();
+        let slider = tree.nodes.iter().find(|(_, node)| node.role() == egui::accesskit::Role::Slider).expect("visible Smooth slider");
+        let b = slider.1.bounds().unwrap();
+        let at = |f: f64| pos2((b.x0 + f * (b.x1 - b.x0)) as f32, ((b.y0 + b.y1) * 0.5) as f32);
+        let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        let high = at(0.87);
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(high)]);
+        frame(&mut app, &ctx, vec![button(high, true)]);
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(at(0.92))]);
+        assert!(app.session.in_interaction(), "live while the mouse is down");
+        assert!(!Arc::ptr_eq(&original, &app.session.active().unwrap().doc));
+        assert_eq!(app.session.active().unwrap().history.undo.len(), history);
+        let zero = at(-0.1);
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(zero)]);
+        assert!(Arc::ptr_eq(&original, &app.session.active().unwrap().doc), "0 restores the exact source");
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(high)]);
+        frame(&mut app, &ctx, vec![button(high, false)]);
+        let (_, value) = app.canvas.smooth_slider.unwrap();
+        assert!(value > 0, "release leaves the slider at the current absolute strength");
+        let low = at(0.32);
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(low), button(low, true)]);
+        frame(&mut app, &ctx, vec![button(low, false)]);
+        assert!(app.canvas.smooth_slider.unwrap().1 < value, "a second gesture reduces the same preview");
+        assert_eq!(app.session.active().unwrap().history.undo.len(), history);
+        finish_smooth_slider(&mut app, false);
+        assert_eq!(app.session.active().unwrap().history.undo.len(), history + 1);
+        assert!(!app.session.in_interaction());
+        assert_eq!(app.session.tool_options()["fidelity"].as_f64(), Some(fidelity));
+        app.run("edit.undo", json!({})).unwrap();
+        assert!(Arc::ptr_eq(&original, &app.session.active().unwrap().doc));
     }
 
     /// A click with the Selection tool inside an artboard makes it the active one, and Paste in

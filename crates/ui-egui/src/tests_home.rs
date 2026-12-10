@@ -148,21 +148,21 @@ fn home_texts_sized(app: &mut VectorcraftApp, ctx: &egui::Context, events: Vec<e
 }
 
 /// The Home screen lists the first recent files (#663) by name; a click opens it,
-/// and one that can't be opened says so. With none, there is no Recent Files section.
+/// and one that can't be opened says so. Without files, show the empty state.
 #[test]
 fn home_lists_recent_files_and_a_click_opens_one() {
     let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default());
     let ctx = egui::Context::default();
     crate::theme::install_fonts(&ctx);
     let has = |texts: &[(String, egui::Rect)], s: &str| texts.iter().any(|(t, _)| t == s);
-    assert!(!has(&home_texts(&mut app, &ctx, vec![]), "Recent Files"), "none: no section");
+    assert!(has(&home_texts(&mut app, &ctx, vec![]), "No recent items"), "none: empty state");
     let dir = std::env::temp_dir().join("vectorcraft-home-recent");
     let missing = dir.join("Gone.svg").to_string_lossy().into_owned();
     app.ui.recent_files = (0..9).map(|i| dir.join(format!("Drawing {i}.svg")).to_string_lossy().into_owned()).collect();
     app.ui.recent_files.insert(0, missing);
     let texts = home_texts(&mut app, &ctx, vec![]);
-    assert!(has(&texts, "Recent Files") && has(&texts, "Gone.svg") && has(&texts, "Drawing 4.svg"), "{texts:?}");
-    assert!(!has(&texts, "Drawing 5.svg"), "the first six only");
+    assert!(has(&texts, "Recent") && has(&texts, "Gone.svg") && has(&texts, "Drawing 3.svg"), "{texts:?}");
+    assert!(!has(&texts, "Drawing 4.svg"), "the first five only");
     assert!(!has(&texts, &dir.to_string_lossy()), "folders are only exposed in hover tooltips");
     let at = texts.iter().find(|(t, _)| t == "Gone.svg").map(|(_, r)| r.center()).unwrap();
     let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
@@ -173,7 +173,7 @@ fn home_lists_recent_files_and_a_click_opens_one() {
 }
 
 #[test]
-fn thumbnail_card_opens_its_file_and_keeps_the_recent_order() {
+fn recent_row_opens_its_file_and_updates_the_order() {
     let mut app = VectorcraftApp::new(
         vectorcraft_engine::Session::new(),
         crate::Services {
@@ -185,7 +185,7 @@ fn thumbnail_card_opens_its_file_and_keeps_the_recent_order() {
     let ctx = egui::Context::default();
     crate::theme::install_fonts(&ctx);
     let texts = home_texts(&mut app, &ctx, vec![]);
-    let at = texts.iter().find(|(t, _)| t == "Older.svg").map(|(_, r)| r.center() - egui::vec2(0.0, 70.0)).unwrap();
+    let at = texts.iter().find(|(t, _)| t == "Older.svg").map(|(_, r)| r.center()).unwrap();
     let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
     home_texts(&mut app, &ctx, vec![egui::Event::PointerMoved(at), press(true)]);
     home_texts(&mut app, &ctx, vec![press(false)]);
@@ -195,19 +195,45 @@ fn thumbnail_card_opens_its_file_and_keeps_the_recent_order() {
 }
 
 #[test]
-fn thumbnail_grid_wraps_long_names_and_obeys_recent_count() {
+fn recent_rows_keep_their_vertical_order_and_obey_the_display_limit() {
     let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default());
     app.ui.recent_files = (0..6).map(|i| format!("/private/art/{i}-a-very-long-file-name-without-enough-space.svg")).collect();
     let ctx = egui::Context::default();
     crate::theme::install_fonts(&ctx);
     let texts = home_texts_sized(&mut app, &ctx, vec![], egui::vec2(400.0, 1400.0));
     let names: Vec<_> = texts.iter().filter(|(s, _)| s.contains("very-long-file-name")).collect();
-    assert_eq!(names.len(), 6);
-    assert!(names.iter().all(|(_, r)| r.width() <= 152.0 && r.height() < 20.0 && r.right() < 400.0));
-    assert!(names[2].1.top() > names[0].1.bottom(), "cards wrap to another row");
+    assert_eq!(names.len(), 5);
+    assert!(names.windows(2).all(|w| w[1].1.top() > w[0].1.bottom()), "recent files use separate rows");
+    assert!(names.iter().all(|(_, r)| r.height() < 20.0), "rows keep long names on one line");
     app.session.prefs.recent_files_count = 0;
     let texts = home_texts(&mut app, &ctx, vec![]);
-    assert!(!texts.iter().any(|(s, _)| s == "Recent Files" || s.contains("very-long-file-name")));
+    assert!(!texts.iter().any(|(s, _)| s.contains("very-long-file-name")));
+}
+
+#[test]
+fn recent_manager_can_remove_one_item_and_then_clear_the_full_list() {
+    let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default());
+    app.ui.recent_files = (0..30).map(|i| format!("/private/qa/Drawing {i}.svg")).collect();
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let click = |app: &mut VectorcraftApp, label: &str| {
+        let texts = home_texts(app, &ctx, vec![]);
+        let at = texts.iter().find(|(t, _)| t == label).unwrap_or_else(|| panic!("missing {label}")).1.center();
+        let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        home_texts(app, &ctx, vec![egui::Event::PointerMoved(at), press(true)]);
+        home_texts(app, &ctx, vec![press(false)]);
+        home_texts(app, &ctx, vec![]);
+    };
+    click(&mut app, "Manage");
+    click(&mut app, "Drawing 0.svg");
+    click(&mut app, "Remove Selected");
+    assert_eq!(app.ui.recent_files.len(), 29);
+    assert!(app.ui.recent_files[0].ends_with("Drawing 1.svg"));
+    click(&mut app, "Select All");
+    click(&mut app, "Remove Selected");
+    assert!(app.ui.recent_files.is_empty());
+    click(&mut app, "Done");
+    assert!(home_texts(&mut app, &ctx, vec![]).iter().any(|(t, _)| t == "No recent items"));
 }
 
 #[test]

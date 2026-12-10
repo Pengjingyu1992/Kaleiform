@@ -213,7 +213,15 @@ fn hit_anchor(cx: &ToolContext, p: Point, tol: f64) -> Option<(NodeId, usize, us
 
 /// The anchor of `pd` within `tol` of `p` nearest to it: (subpath, anchor, where it is).
 fn nearest_anchor(pd: &PathData, p: Point, tol: f64) -> Option<(usize, usize, Point)> {
-    pd.anchors().map(|(si, ai, a)| (si, ai, a.p)).filter(|(.., a)| a.distance(p) <= tol).min_by(|x, y| x.2.distance(p).total_cmp(&y.2.distance(p)))
+    let limit = tol * tol;
+    pd.anchors()
+        .filter_map(|(si, ai, a)| {
+            let v = a.p - p;
+            let distance2 = v.x * v.x + v.y * v.y;
+            (distance2 <= limit).then_some(((si, ai, a.p), distance2))
+        })
+        .min_by(|x, y| x.1.total_cmp(&y.1))
+        .map(|(anchor, _)| anchor)
 }
 
 /// An edge of an area type frame under `p`, topmost first: (text, the edge's two anchors).

@@ -159,7 +159,7 @@ fn set_layout(d: &mut Dialog, key: &str, v: Value) {
 
 /// The New Document dialog window `id` in the shared modal frame.
 fn window(ctx: &egui::Context, id: &str, margin: i8, add: impl FnOnce(&mut egui::Ui)) {
-    super::modal::show(ctx, id, egui::Id::new(("dialog", id)), -20.0, margin, add);
+    super::modal::show(ctx, id, egui::Id::new(("dialog", id)), 0.0, margin, add);
 }
 
 /// What the buttons of a window asked for.
@@ -225,14 +225,18 @@ fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
                     ui.vertical(|ui| {
                         ui.set_width((width - DETAILS - 72.0).max(160.0));
                         ui.set_height(height - 32.0);
+                        if height >= 360.0 {
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(tl!("New file")).font(theme::semibold(18.0)).color(t.text_strong))
+                                    .selectable(false),
+                            );
+                            ui.add_space(4.0);
+                        }
                         b.create |= presets(app, ui, &mut d, false);
                     });
                 });
-                // This pane touches the window's edge: match the inside of its rounded stroke.
-                let outer = ui.visuals().window_corner_radius;
-                let border = ui.visuals().window_stroke().width.ceil() as u8;
-                let corners =
-                    egui::CornerRadius { ne: outer.ne.saturating_sub(border), se: outer.se.saturating_sub(border), ..egui::CornerRadius::ZERO };
+                // Match the 16-point dialog's inside curve at both trailing corners.
+                let corners = egui::CornerRadius { ne: 15, se: 15, ..egui::CornerRadius::ZERO };
                 egui::Frame::NONE.fill(t.panel_darker).corner_radius(corners).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
                     detail_pane(app, ui, &mut d, &mut b, DETAILS, height - 36.0);
                 });
@@ -252,7 +256,8 @@ fn detail_pane(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog, b: &
             ui.set_width(width - 12.0);
             details(app, ui, d);
         });
-        ui.add_space(12.0);
+        ui.separator();
+        ui.add_space(5.0);
         footer(ui, b, "Create");
     });
 }
@@ -261,7 +266,7 @@ fn detail_pane(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog, b: &
 fn presets(app: &VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog, strip: bool) -> bool {
     let t = Tokens::get(ui.ctx());
     let names: Vec<&str> = newdoc::category_names().collect();
-    let cat = names.iter().position(|n| n.eq_ignore_ascii_case(&d.str("category"))).unwrap_or(0);
+    let mut cat = names.iter().position(|n| n.eq_ignore_ascii_case(&d.str("category"))).unwrap_or(0);
     // A very short stacked layout uses two menus so page thumbnails cannot push out the fields.
     if strip && ui.available_height() < 170.0 {
         if let Some(name) =
@@ -283,6 +288,7 @@ fn presets(app: &VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog, strip: bool)
         return false;
     }
     let mut tab = None;
+    let mut show_grid_heading = true;
     ui.horizontal(|ui| {
         let width = (ui.available_width() - 30.0).max(40.0);
         let tabs_width =
@@ -294,6 +300,7 @@ fn presets(app: &VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog, strip: bool)
             } else {
                 // A clipped strip left a fragment of the next translated category visible.
                 // Keep the active category readable; the adjacent menu exposes every category.
+                show_grid_heading = cat > 1;
                 ui.add(
                     egui::Label::new(egui::RichText::new(tl!(names.get(cat).copied().unwrap_or("Recent"))).font(theme::semibold(13.0))).truncate(),
                 );
@@ -316,18 +323,22 @@ fn presets(app: &VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog, strip: bool)
     });
     if let Some(i) = tab {
         d.fields.insert("category".into(), json!(names[i]));
+        cat = i;
+        ui.ctx().request_repaint();
     }
     let list = names.get(cat).and_then(|c| newdoc::category(&app.session, c)).unwrap_or_default();
-    ui.add_space(10.0);
-    let heading = if cat == 0 {
-        tl!("RECENT")
-    } else if cat == 1 {
-        tl!("SAVED")
-    } else {
-        tl!("BLANK DOCUMENT PRESETS")
-    };
-    ui.label(egui::RichText::new(format!("{heading} ({})", list.len())).font(theme::semibold(11.0)).color(t.text_dim));
-    ui.add_space(10.0);
+    ui.add_space(8.0);
+    if show_grid_heading {
+        let heading = if cat == 0 {
+            tl!("RECENT")
+        } else if cat == 1 {
+            tl!("SAVED")
+        } else {
+            tl!("BLANK DOCUMENT PRESETS")
+        };
+        ui.label(egui::RichText::new(format!("{heading} ({})", list.len())).font(theme::semibold(11.0)).color(t.text_dim));
+        ui.add_space(6.0);
+    }
     if list.is_empty() {
         let hint = if cat == 1 { tl!("Presets you save with the Save Preset button appear here.") } else { tl!("Documents you create appear here.") };
         ui.label(egui::RichText::new(hint).color(t.text_dim));
@@ -392,6 +403,10 @@ fn preset_card_impl(ui: &mut egui::Ui, s: &DocSettings, label: &str, selected: b
     );
     p.rect_filled(page.translate(egui::vec2(2.0, 2.0)), 0.0, egui::Color32::from_black_alpha(80));
     p.rect_filled(page, 0.0, egui::Color32::WHITE);
+    if !t.dark {
+        // White paper still needs a visible edge on the light modal.
+        p.rect_stroke(page, 0.0, egui::Stroke::new(1.0, t.text_dim.gamma_multiply(0.56)), egui::StrokeKind::Inside);
+    }
     // The name on up to two lines, then the size.
     let mut job = egui::text::LayoutJob::single_section(
         label.to_string(),
@@ -435,13 +450,6 @@ fn details(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) {
     }
     ui.add_space(8.0);
     let unit = unit(d);
-    ui.columns(2, |columns| {
-        for (ui, (key, label)) in columns.iter_mut().zip([("width", tl!("Width")), ("height", tl!("Height"))]) {
-            form::caption(ui, label);
-            form::length(ui, d, key, unit, ui.available_width());
-        }
-    });
-    ui.add_space(6.0);
     let orientation_width = 54.0;
     let artboards_width = 84.0;
     let units_width = width - orientation_width - artboards_width - 16.0;
@@ -459,12 +467,27 @@ fn details(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) {
             artboards(ui, d, artboards_width);
         });
     });
+    ui.columns(2, |columns| {
+        for (ui, (key, label)) in columns.iter_mut().zip([("width", tl!("Width")), ("height", tl!("Height"))]) {
+            form::caption(ui, label);
+            form::length(ui, d, key, unit, ui.available_width());
+        }
+    });
+    ui.add_space(6.0);
     ui.add_space(8.0);
     form::caption(ui, tl!("Bleed"));
     form::bleed(ui, d, unit, (width - 48.0) / 4.0);
     ui.add_space(8.0);
-    form::caption(ui, tl!("Background Contents"));
-    background(ui, d, width - 26.0);
+    ui.columns(2, |columns| {
+        form::caption(&mut columns[0], tl!("Color Mode"));
+        let color_width = columns[0].available_width();
+        let colors: Vec<(Value, String)> = COLOR_MODES.iter().map(|(v, l)| (json!(v), tl!(l).to_string())).collect();
+        choice(&mut columns[0], d, "colorMode", &colors, color_width);
+
+        form::caption(&mut columns[1], tl!("Background Contents"));
+        let background_width = (columns[1].available_width() - 22.0 - columns[1].spacing().item_spacing.x - 6.0).max(54.0);
+        background(&mut columns[1], d, background_width);
+    });
     ui.add_space(8.0);
     ui.separator();
     advanced(ui, d, 90.0, width - 98.0);
@@ -476,9 +499,19 @@ fn footer(ui: &mut egui::Ui, b: &mut Buttons, create: &str) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             b.create |= widgets::primary_button(ui, tl!(create)).clicked();
             ui.add_space(8.0);
-            b.close = widgets::secondary_button(ui, tl!("Close")).clicked();
+            b.close = creation_secondary(ui, tl!("Close")).clicked();
         });
     });
+}
+
+fn creation_secondary(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let button = egui::Button::new(egui::RichText::new(text).font(theme::semibold(12.0)).color(t.text))
+        .min_size(egui::vec2(72.0, 28.0))
+        .corner_radius(14)
+        .fill(t.hover)
+        .stroke(egui::Stroke::new(1.0, t.divider));
+    ui.add(button)
 }
 
 /// Save Preset: the preset's name, Save and Cancel.
@@ -544,7 +577,9 @@ fn artboards(ui: &mut egui::Ui, d: &mut Dialog, width: f32) {
 fn background(ui: &mut egui::Ui, d: &mut Dialog, width: f32) {
     let t = Tokens::get(ui.ctx());
     let cur = d.str("backgroundContents");
-    let shown = BACKGROUNDS.iter().find(|(v, _)| *v == cur).map_or(BACKGROUNDS[0].1, |(_, l)| l);
+    // The closed label is short enough to share a row without expanding the dialog.
+    // The popup retains the full “Transparent (Default)” choice.
+    let shown = if cur == "white" { "White" } else { "Transparent" };
     ui.horizontal(|ui| {
         if let Some((v, _)) = widgets::dropdown(ui, "newdoc-background", shown, &BACKGROUNDS.map(|b| b.1), width).and_then(|i| BACKGROUNDS.get(i)) {
             d.fields.insert("backgroundContents".into(), json!(v));
@@ -571,7 +606,7 @@ fn choice(ui: &mut egui::Ui, d: &mut Dialog, key: &str, options: &[(Value, Strin
     }
 }
 
-/// Color, preview and the arrangement of multiple artboards share the single dialog.
+/// Raster effects, preview and the arrangement of multiple artboards share the single dialog.
 fn advanced(ui: &mut egui::Ui, d: &mut Dialog, label: f32, field: f32) {
     let open = d.bool("advanced");
     if widgets::section_toggle(ui, tl!("Advanced Options"), open) {
@@ -580,15 +615,10 @@ fn advanced(ui: &mut egui::Ui, d: &mut Dialog, label: f32, field: f32) {
     if !open {
         return;
     }
-    let colors: Vec<(Value, String)> = COLOR_MODES.iter().map(|(v, l)| (json!(v), l.to_string())).collect();
     let ppi: Vec<(Value, String)> = RASTER_PPI.iter().map(|(v, l)| (json!(v), l.to_string())).collect();
     let previews: Vec<(Value, String)> =
         PreviewMode::ALL.iter().map(|m| (json!(m.id()), form::humanize(m.id()).trim_end_matches(':').to_string())).collect();
-    for (key, name, options) in [
-        ("colorMode", tl!("Color Mode"), &colors),
-        ("rasterEffectsPpi", tl!("Raster Effects"), &ppi),
-        ("previewMode", tl!("Preview Mode"), &previews),
-    ] {
+    for (key, name, options) in [("rasterEffectsPpi", tl!("Raster Effects"), &ppi), ("previewMode", tl!("Preview Mode"), &previews)] {
         widgets::label_row(ui, name, label, |ui| choice(ui, d, key, options, field + 4.0));
     }
     ui.add_space(8.0);
@@ -756,14 +786,15 @@ mod tests {
                         })
                         .unwrap()
                 };
-                let dimensions: Vec<_> = inputs.iter().filter(|r| r.top() > text("Width").bottom() && r.bottom() < text("Units").top()).collect();
+                assert!(text("Units").bottom() < text("Width").top(), "choose units before entering dimensions");
+                let dimensions: Vec<_> = inputs.iter().filter(|r| r.top() > text("Width").bottom() && r.bottom() < text("Bleed").top()).collect();
                 assert_eq!(dimensions.len(), 2, "width and height have independent editing surfaces: {inputs:?}");
                 assert!((dimensions[0].width() - dimensions[1].width()).abs() < 0.1);
                 assert!(dimensions[1].left() - dimensions[0].right() >= 7.0);
                 assert!((text("Width").left() - dimensions[0].left()).abs() < 1.0);
                 assert!((text("Height").left() - dimensions[1].left()).abs() < 1.0);
                 let advanced: Vec<_> = inputs.iter().filter(|r| r.top() > text("Advanced Options").bottom()).collect();
-                assert_eq!(advanced.len(), 5, "three choices, spacing and columns: {advanced:?}");
+                assert_eq!(advanced.len(), 4, "two choices, spacing and columns: {advanced:?}");
                 for pair in advanced.windows(2) {
                     assert!((pair[0].left() - pair[1].left()).abs() < 0.1, "advanced left edges: {advanced:?}");
                     assert!((pair[0].right() - pair[1].right()).abs() < 0.1, "advanced right edges: {advanced:?}");
@@ -1271,6 +1302,33 @@ mod tests {
         run(&mut app, vec![press(false)]);
         assert!(app.ui.dialog.is_none(), "the double-click created it: {:?}", app.ui.status);
         assert_eq!(app.session.documents().len(), 1);
+    }
+
+    #[test]
+    fn color_mode_is_visible_with_advanced_options_closed() {
+        let mut app = VectorcraftApp::new(Session::new(), Default::default());
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0));
+        app.run("file.newDialog", json!({})).unwrap();
+        for (kind, mode, label, actual) in
+            [("Print", "cmyk", "CMYK Color", vectorcraft_doc::ColorMode::Cmyk), ("Web", "rgb", "RGB Color", vectorcraft_doc::ColorMode::Rgb)]
+        {
+            set(&mut app, "category", json!(kind));
+            set(&mut app, "colorMode", json!(mode));
+            set(&mut app, "advanced", json!(false));
+            let mut d = app.ui.dialog.take().unwrap();
+            let mut out = egui::FullOutput::default();
+            for _ in 0..3 {
+                out = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| super::details(&mut app, ui, &mut d));
+                out.textures_delta.clear();
+            }
+            assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text()==label)));
+            app.ui.dialog = Some(d);
+            crate::dialogs::confirm(&mut app).unwrap();
+            assert_eq!(app.session.active().unwrap().doc.color_mode, actual);
+            app.run("file.newDialog", json!({})).unwrap();
+        }
     }
 
     #[test]

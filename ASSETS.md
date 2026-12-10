@@ -12,7 +12,10 @@ Generated-in-code art is original and has no file to list. This covers the defau
 
 | Asset | Author | Source | Licence | Notes |
 |---|---|---|---|---|
-| `docs/images/kaleiform-interface.png` | Kaleiform project maintainer | Captured from Kaleiform for preview 6 | MIT OR Apache-2.0 | Chinese welcome screen at functional commit 116493f7, isolated without preferences or personal documents; no embedded metadata |
+| `docs/images/kaleiform-interface.png` | Kaleiform project maintainer | Captured from Kaleiform for preview 26 | MIT OR Apache-2.0 | Chinese dark workspace with public Dusk example only; metadata removed |
+| `docs/images/kaleiform-interface-light.png` | Kaleiform project maintainer | Captured from Kaleiform for preview 26 | MIT OR Apache-2.0 | Light workspace with public Dusk example only; metadata removed |
+| `docs/images/kaleiform-new-document.png` | Kaleiform project maintainer | Captured from Kaleiform for preview 26 | MIT OR Apache-2.0 | New Document colour-mode controls; metadata removed |
+| `docs/images/kaleiform-home.png` | Kaleiform project maintainer | Captured from Kaleiform for preview 26 | MIT OR Apache-2.0 | Chinese startup page; the only recent item is the public Dusk example; metadata removed |
 | `assets/app-icon/LICENSE.txt` | (licence text) | Kaleiform project | MIT OR Apache-2.0 |  |
 | `assets/app-icon/README.md` | (asset documentation) | Kaleiform project | MIT OR Apache-2.0 |  |
 | `assets/app-icon/hicolor/128x128/apps/ai.storyteller.vectorcraft.png` | Kaleiform project | Resized from the square logo canvas by `packaging/icons.sh` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Linux theme icon |
@@ -23,9 +26,9 @@ Generated-in-code art is original and has no file to list. This covers the defau
 | `assets/app-icon/hicolor/48x48/apps/ai.storyteller.vectorcraft.png` | Kaleiform project | Resized from the square logo canvas by `packaging/icons.sh` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Linux theme icon |
 | `assets/app-icon/hicolor/512x512/apps/ai.storyteller.vectorcraft.png` | Kaleiform project | Resized from the square logo canvas by `packaging/icons.sh` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Linux theme icon |
 | `assets/app-icon/hicolor/64x64/apps/ai.storyteller.vectorcraft.png` | Kaleiform project | Resized from the square logo canvas by `packaging/icons.sh` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Linux theme icon |
-| `assets/app-icon/kaleiform-1024.png` | Kaleiform project maintainer | Red puppy supplied on 2026-10-09; AI-assisted outer-background extension removes the white matte | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Borderless 1024x1024 master platform app icon |
+| `assets/app-icon/kaleiform-1024.png` | Kaleiform project maintainer | Preview 26 red puppy identity supplied for Kaleiform | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | 1024x1024 master platform app icon, PNG metadata removed |
 | `assets/app-icon/kaleiform-runtime.png` | Kaleiform project | Resized from the approved 1:1 square master by `packaging/icons.sh` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | 512x512 runtime About logo |
-| `assets/app-icon/kaleiform-macos-1024.png` | Kaleiform project | Generated from the approved master by `cargo xtask macos-icon` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Rounded 1:1 macOS tile with transparent margins |
+| `assets/app-icon/kaleiform-macos-1024.png` | Kaleiform project | Approved preview 26 macOS art; PNG metadata removed | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Rounded 1:1 macOS tile with transparent margins |
 | `assets/app-icon/kaleiform-macos-512.png` | Kaleiform project | Resized from the rounded macOS tile by `packaging/icons.sh` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Runtime window and Dock icon |
 | `assets/app-icon/kaleiform.icns` | Kaleiform project | Generated from the rounded macOS tile by `packaging/icons.sh` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | macOS app bundle icon |
 | `assets/app-icon/kaleiform.ico` | Kaleiform project | Generated from the square logo canvas by `packaging/icons.sh` and `cargo xtask ico` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Windows executable icon |

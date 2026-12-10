@@ -46,7 +46,7 @@ const INFO_PLIST: &str = include_str!("../../packaging/macos/Info.plist.in");
 /// The bundle's `Info.plist`: [`INFO_PLIST`] for `version` and the build commit `sha`.
 fn info_plist(version: &str, sha: &str) -> String {
     let short = version.split('-').next().unwrap_or(version);
-    INFO_PLIST.replace("@VERSION@", version).replace("@SHORT_VERSION@", short).replace("@BUILD_SHA@", sha)
+    INFO_PLIST.replace("@VERSION@", version).replace("@SHORT_VERSION@", short).replace("@BUILD_VERSION@", short).replace("@BUILD_SHA@", sha)
 }
 
 #[cfg(test)]

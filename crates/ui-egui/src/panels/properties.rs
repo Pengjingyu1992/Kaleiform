@@ -341,7 +341,6 @@ fn artboard_size_row(app: &mut VectorcraftApp, ui: &mut Ui, i: usize, w: f64, h:
 
 fn document_sections(app: &mut VectorcraftApp, ui: &mut Ui) {
     let units = app.session.general_unit();
-    section_header(ui, tl!("Document"));
     ui.horizontal(|ui| {
         dim_label(ui, tl!("Units"));
         let labels: Vec<&str> = Unit::ALL.iter().map(|u| u.label()).collect();
@@ -441,8 +440,17 @@ pub fn transform_section(app: &mut VectorcraftApp, ui: &mut Ui) {
     let refi: usize = ui.data(|d| d.get_temp(egui::Id::new("refpt"))).unwrap_or(4);
     let rp = bx.reference_point(refi);
     section_header(ui, tl!("Transform"));
-    let fw = super::field_width(ui);
-    let compact = ui.available_width() < 247.0;
+    let room = ui.available_width();
+    let minimum = [rp.x, rp.y, b.width(), b.height()]
+        .into_iter()
+        .map(|value| ui.painter().layout_no_wrap(units.format(value), egui::FontId::proportional(12.5), egui::Color32::WHITE).size().x)
+        .fold(60.0_f32, f32::max)
+        + 16.0;
+    // Move the auxiliary controls up before compromising the coordinate text.
+    // Exceptionally long values get a full-width row rather than losing precision.
+    let compact = room < 247.0 || 2.0 * minimum + 127.0 > room;
+    let single = 2.0 * minimum + 72.0 > room;
+    let fw = if single { (room - 36.0).max(1.0) } else { ((room - if compact { 72.0 } else { 127.0 }) / 2.0).min(160.0) };
     let mut fields_left = None;
     if compact {
         ui.horizontal(|ui| {
@@ -452,7 +460,7 @@ pub fn transform_section(app: &mut VectorcraftApp, ui: &mut Ui) {
             super::transform::constrain_link(app, ui);
         });
     }
-    ui.horizontal(|ui| {
+    let fields = |ui: &mut Ui| {
         let reference = (!compact).then(|| ui.allocate_space(egui::vec2(23.0, 0.0)).1);
         let mut fields_rect = egui::Rect::NOTHING;
         let link = app.session.prefs.constrain_proportions;
@@ -479,6 +487,9 @@ pub fn transform_section(app: &mut VectorcraftApp, ui: &mut Ui) {
             });
             fields_rect = fields_rect.union(group.response.rect);
             fields_left.get_or_insert(group.response.rect.left());
+            if single {
+                ui.end_row();
+            }
         }
         if let Some(reference) = reference {
             let link = ui.allocate_space(egui::vec2(24.0, 0.0)).1;
@@ -493,7 +504,12 @@ pub fn transform_section(app: &mut VectorcraftApp, ui: &mut Ui) {
             let mut link_ui = ui.new_child(egui::UiBuilder::new().id_salt("transform-link").max_rect(centered(link)));
             super::transform::constrain_link(app, &mut link_ui);
         }
-    });
+    };
+    if single {
+        ui.horizontal_wrapped(fields);
+    } else {
+        ui.horizontal(fields);
+    }
     let fw = super::field_width(ui);
     ui.horizontal(|ui| {
         let gutter =
@@ -780,6 +796,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn transform_preserves_fractional_values_and_units() {
+        let width = 230.0;
+        let mut app = VectorcraftApp::new(Session::new(), Default::default());
+        app.run("file.new", json!({"width": 6000, "height": 4000})).unwrap();
+        for x in [1234.125, 3500.5] {
+            app.run("shape.rectangle", json!({"x": x, "y": 987.875, "width": 812.625, "height": 200.0})).unwrap();
+        }
+        app.run("select.all", json!({})).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply(&ctx, Default::default());
+        let mut seen = 0;
+        for _ in 0..3 {
+            let mut out = ctx
+                .run_ui(egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 700.0))), ..Default::default() }, |ui| {
+                    transform_section(&mut app, ui)
+                });
+            out.textures_delta.clear();
+            seen = 0;
+            for s in out.shapes {
+                if let egui::Shape::Text(t) = s.shape
+                    && matches!(t.galley.text(), "2773.625 pt" | "1087.875 pt" | "3079 pt")
+                {
+                    seen += 1;
+                    let painted = Rect::from_min_size(t.pos, t.galley.size());
+                    assert!(painted.right() <= s.clip_rect.right() + 0.1, "{painted:?} outside {:?}", s.clip_rect);
+                }
+            }
+        }
+        assert_eq!(seen, 3);
     }
 
     /// #530: Edit Artboards shows the active artboard, with New Artboard, Delete Artboard and Exit.

@@ -35,7 +35,14 @@ mod tests {
             ctx.enable_accesskit();
             let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), Default::default());
             app.run("app.language", serde_json::json!({"lang": "en"})).unwrap();
-            app.run("file.new", serde_json::json!({"width": 200, "height": 100})).unwrap();
+            app.run("file.new", serde_json::json!({"width": 1200, "height": 900})).unwrap();
+            use std::fmt::Write as _;
+            let mut path = String::new();
+            for i in 0..4096 {
+                write!(path, "M{},{}h4v4h-4Z", 10 + (i % 96) * 9, 10 + (i / 96) * 9).unwrap();
+            }
+            app.run("path.create", serde_json::json!({"d": path})).unwrap();
+            let original = app.session.doc().unwrap().doc.clone();
             for tool in vectorcraft_tools::catalog::all_tools() {
                 let mut picked = false;
                 let mut draw = |events| {
@@ -63,6 +70,11 @@ mod tests {
                 assert!(picked, "{label} was not clicked at width {width}");
                 assert_eq!(app.session.tool_id(), tool.id);
                 assert!(app.ui.dialog.is_none());
+                // The Perspective Grid tool may initialize document view metadata, but
+                // choosing a tool must never replace or mutate any artwork layer.
+                let current = &app.session.doc().unwrap().doc;
+                assert_eq!(current.layers.len(), original.layers.len());
+                assert!(current.layers.iter().zip(&original.layers).all(|(a, b)| std::sync::Arc::ptr_eq(a, b)), "clicking {label} changed artwork");
             }
         }
     }

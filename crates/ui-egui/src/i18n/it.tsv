@@ -3814,3 +3814,26 @@ axis	Both	Entrambi
 @msg	native image drag is unavailable	il trascinamento nativo delle immagini non è disponibile
 @msg	no PNG was generated	non è stata generata alcuna immagine PNG
 @msg	no bounded image-transfer reader	lettore di trasferimento immagini con limite di dimensione non disponibile
+
+	Not saved yet	Non ancora salvato
+
+	Standard SVG saves the artwork, but not all editing data. Enable Preserve Editing Capabilities or save a native copy to keep it.	Il formato SVG standard salva il disegno ma non tutti i dati di modifica. Per conservarli, abilita le funzioni di modifica o salva una copia nel formato nativo.
+
+@msg	Cumulative layer release would create too many objects. Use Sequence or smaller groups. Original layers are unchanged.	La distribuzione cumulativa creerebbe troppi oggetti. Usa Sequenza o gruppi più piccoli. I livelli originali sono invariati.
+
+@msg	Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.	Operazione sui tracciati interrotta: la selezione è troppo complessa. Prova con gruppi più piccoli. I tracciati originali sono invariati.
+	Drag to preview smoothing. Enter applies it; Esc cancels.	Trascina per vedere l’anteprima. Premi Invio per applicare o Esc per annullare.
+	Select vector paths to smooth them with this slider.	Seleziona i tracciati vettoriali da smussare con questo cursore.
+@msg	Too many anchors for live smoothing. Select fewer paths.	Troppi punti di ancoraggio per lo smussamento in tempo reale. Seleziona meno tracciati.
+
+	Follow System	Usa l’aspetto di sistema
+	Confirm SVG options to save {name}.	Conferma le opzioni SVG per salvare {name}.
+	File moved or deleted: {name}	File spostato o eliminato: {name}
+	Locate File…	Individua file…
+	No recent items	Nessun elemento recente
+	Project has unsaved changes	Il progetto contiene modifiche non salvate
+	Remove from Recent Files	Rimuovi dai file recenti
+	Removed from Recent Files	Rimosso dai file recenti
+	Save cancelled. The original file was not changed.	Salvataggio annullato. Il file originale non è stato modificato.
+	Saved {path} with {count} note(s): {note}	{path} salvato con {count} nota/e: {note}
+	Vector illustration	Illustrazione vettoriale

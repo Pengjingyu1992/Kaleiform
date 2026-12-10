@@ -438,6 +438,14 @@ pub(crate) fn show_bounded(app: &mut VectorcraftApp, ui: &mut Ui, height: f32) {
                 retrace = true;
             }
 
+            let mut smoothing = st.params["smoothing"].as_f64().unwrap_or(0.0);
+            let (changed, release) = slider(ui, tl!("Smooth"), &mut smoothing, 0.0..=100.0, "%");
+            if changed {
+                st.params["smoothing"] = json!(smoothing.round());
+                st.preset = "Custom".into();
+            }
+            retrace |= release;
+
             ui.add_space(4.0);
             let open = app.ui.image_trace_advanced;
             if widgets::section_toggle(ui, tl!("Advanced"), open) {

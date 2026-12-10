@@ -13,10 +13,13 @@ use crate::theme::{self, Tokens};
 use crate::{VectorcraftApp, widgets};
 
 pub(super) const SPEC: DialogSpec = DialogSpec {
-    heading: |_| tl!("SVG Options").into(),
+    heading: |d| match Mode::of(d) {
+        Mode::Export => tl!("Export As SVG…").into(),
+        _ => tl!("SVG Options").into(),
+    },
     body,
     confirm,
-    ok: Some("OK"),
+    ok: Some("Save"),
     min_width: 380.0,
     max_width: Some(560.0),
     ..DialogSpec::FORM
@@ -169,11 +172,27 @@ fn check(ui: &mut egui::Ui, d: &mut Dialog, key: &str, label: &str, enabled: boo
 }
 
 fn body(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> bool {
+    if d.fields.get("path").and_then(Value::as_str).is_some_and(|p| !p.is_empty()) {
+        ui.label(tl!("Save As…"));
+        ui.label(d.str("path"));
+        ui.separator();
+    }
     option_fields(ui, d, false);
     if Mode::of(d) == Mode::Export {
         artboards(app, ui, d);
     } else {
         check(ui, d, "preserveEditing", tl!("Preserve Editing Capabilities"), true);
+        if !d.bool("preserveEditing") {
+            let t = crate::theme::Tokens::get(ui.ctx());
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new(tl!(
+                    "Standard SVG saves the artwork, but not all editing data. Enable Preserve Editing Capabilities or save a native copy to keep it."
+                ))
+                .size(11.5)
+                .color(t.text_dim),
+            );
+        }
     }
     ui.add_space(10.0);
     let show = d.bool("showCode");

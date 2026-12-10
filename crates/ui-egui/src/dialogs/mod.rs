@@ -315,8 +315,13 @@ pub fn cancel(app: &mut VectorcraftApp) {
     if app.ui.dialog.as_ref().is_some_and(|d| d.kind == "offsetPath") {
         app.geometry_job.cancel();
     }
-    if app.ui.dialog.take().is_some_and(|d| spec(&d.kind).preview) {
-        let _ = app.session.cancel_interaction();
+    if let Some(d) = app.ui.dialog.take() {
+        if spec(&d.kind).preview {
+            let _ = app.session.cancel_interaction();
+        }
+        if d.kind == svg_options::KIND && matches!(d.str("mode").as_str(), "save" | "copy") {
+            app.status(tl!("Save cancelled. The original file was not changed."));
+        }
     }
 }
 
@@ -374,13 +379,14 @@ pub fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
     let mut cancel = false;
     let mut discard = false;
     let heading = (spec.heading)(&d);
+    let save_changes = d.kind == crate::unsaved::KIND;
     modal::show(ctx, &heading, egui::Id::new(("dialog", d.kind.as_str())), -40.0, MARGIN, |ui| {
         // Never wider than the window (a large UI scale in a small window): the text wraps.
         let room = (ctx.content_rect().width() - 2.0 * (f32::from(MARGIN) + EDGE_GAP)).max(EDGE_GAP);
         ui.set_min_width(spec.min_width.min(room));
         ui.set_max_width(spec.max_width.map_or(room, |w| w.min(room)));
         modal::heading(ui, &heading);
-        ui.add_space(12.0);
+        ui.add_space(if save_changes { 6.0 } else { 12.0 });
         // Just opened: its first field takes the keyboard focus, as in the reference app (type a
         // value, press Enter). Only the body's fields can take it.
         if focus_first {
@@ -404,7 +410,13 @@ pub fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
         if focus_first && ui.data_mut(|m| m.remove_temp::<bool>(widgets::dialog_focus_flag())).is_none() {
             ui.data_mut(|m| m.remove::<bool>(focus_id));
         }
-        ui.add_space(16.0);
+        if save_changes {
+            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(4.0);
+        } else {
+            ui.add_space(16.0);
+        }
         // The button row is as wide as the fields above it and as tall as the buttons: a
         // right-to-left layout would otherwise take all the room left in the window, so the
         // window could never shrink to its content.

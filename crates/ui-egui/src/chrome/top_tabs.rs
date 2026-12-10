@@ -50,6 +50,7 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, rect: Rect) {
     }
     let active = app.session.active_index().filter(|_| app.ui.home.is_none());
     let font = theme::medium(if app.session.prefs.large_tabs { 13.0 } else { 12.0 });
+    let mode_font = theme::semibold(if app.session.prefs.large_tabs { 11.0 } else { 10.0 });
     let titles: Vec<_> = app
         .session
         .documents()
@@ -59,8 +60,10 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, rect: Rect) {
             let text = d.title();
             let zoom = app.views.get(i).map_or(1.0, |v| v.zoom);
             let detail = super::tab_title(d, zoom, app.ui.view.outline);
-            let width = (ui.painter().layout_no_wrap(text.clone(), font.clone(), t.text).size().x + 50.0).clamp(80.0, 240.0);
-            (text, detail, d.is_dirty(), width)
+            let mode = if d.doc.color_mode == vectorcraft_doc::ColorMode::Cmyk { "CMYK" } else { "RGB" };
+            let mode_width = ui.painter().layout_no_wrap(mode.to_string(), mode_font.clone(), t.text).size().x.ceil() + 10.0;
+            let width = (ui.painter().layout_no_wrap(text.clone(), font.clone(), t.text).size().x + 51.0 + mode_width).clamp(80.0, 240.0);
+            (text, detail, d.is_dirty(), width, mode, mode_width)
         })
         .collect();
     let overflow = titles.len() > 1 && titles.iter().map(|t| t.3 + GAP).sum::<f32>() - GAP > available;
@@ -70,7 +73,7 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, rect: Rect) {
     let mut x = left;
     let mut activate = None;
     let mut close = None;
-    for (i, (text, detail, dirty, width)) in titles.iter().enumerate().skip(first) {
+    for (i, (text, detail, dirty, width, mode, mode_width)) in titles.iter().enumerate().skip(first) {
         let width = width.min(room);
         if width < 64.0 || x + width > left + room + 0.5 {
             break;
@@ -94,15 +97,25 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, rect: Rect) {
             StrokeKind::Inside,
         );
         let ink = if selected { t.text_strong } else { t.text_dim };
-        if *dirty {
+        // Keep the actual colour mode visible even if a long file name has to ellipsise.
+        let mode_right = r.right() - 25.0;
+        let mode_left = (mode_right - mode_width).max(r.left() + 3.0);
+        let badge = Rect::from_min_max(pos2(mode_left, r.center().y - 7.0), pos2(mode_right, r.center().y + 7.0));
+        ui.painter().rect_filled(badge, CornerRadius::same(5), t.panel_darker);
+        ui.painter().text(badge.center(), Align2::CENTER_CENTER, mode, mode_font.clone(), ink);
+        let text_left = r.left() + if *dirty { 19.0 } else { 10.0 };
+        let text_right = mode_left - 5.0;
+        if *dirty && mode_left > r.left() + 15.0 {
             ui.painter().circle_filled(r.left_center() + vec2(10.0, 0.0), 2.3, ink);
         }
-        let text_left = r.left() + if *dirty { 19.0 } else { 10.0 };
-        let mut job = egui::text::LayoutJob::simple(text.clone(), font.clone(), ink, (r.right() - 28.0 - text_left).max(0.0));
-        job.wrap.max_rows = 1;
-        job.wrap.break_anywhere = true;
-        let galley = ui.painter().layout_job(job);
-        ui.painter().with_clip_rect(r.shrink2(vec2(6.0, 0.0))).galley(pos2(text_left, r.center().y - galley.size().y / 2.0), galley, ink);
+        if text_right > text_left {
+            let mut job = egui::text::LayoutJob::simple(text.clone(), font.clone(), ink, text_right - text_left);
+            job.wrap.max_rows = 1;
+            job.wrap.break_anywhere = true;
+            let galley = ui.painter().layout_job(job);
+            let clip = Rect::from_min_max(pos2(text_left, r.top()), pos2(text_right, r.bottom()));
+            ui.painter().with_clip_rect(clip).galley(pos2(text_left, r.center().y - galley.size().y / 2.0), galley, ink);
+        }
         let xr = Rect::from_center_size(r.right_center() - vec2(13.0, 0.0), vec2(18.0, 18.0));
         let xresp = ui.interact(xr, id("close", i), Sense::click());
         xresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tl!("Close")));
@@ -125,7 +138,7 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, rect: Rect) {
         icons::paint(ui, "chevrons-right", r.shrink(6.0), t.text);
         let response = response.on_hover_text(tl!("Show all open documents"));
         egui::Popup::menu(&response).show(|ui| {
-            for (i, (_, detail, _, _)) in titles.iter().enumerate() {
+            for (i, (_, detail, _, _, _, _)) in titles.iter().enumerate() {
                 if widgets::menu_item_name(ui, detail, true, Some(i) == active) {
                     activate = Some(i);
                     ui.close();
@@ -308,6 +321,28 @@ mod tests {
     }
 
     #[test]
+    fn top_tabs_always_show_the_live_document_color_mode() {
+        let mut w = Window::new(1000.0);
+        w.app.run("file.new", json!({"name":"Web", "colorMode":"rgb"})).unwrap();
+        w.app.run("file.new", json!({"name":"Print", "colorMode":"cmyk"})).unwrap();
+        w.frame(vec![]);
+        let badges = |out: egui::FullOutput| {
+            out.shapes
+                .into_iter()
+                .filter_map(|s| match s.shape {
+                    egui::Shape::Text(t) if matches!(t.galley.text(), "RGB" | "CMYK") => Some(t.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let (_, out) = w.frame(vec![]);
+        assert_eq!(badges(out), ["RGB", "CMYK"]);
+        w.app.run("file.documentColorMode", json!({"mode":"rgb", "convert":false})).unwrap();
+        let (_, out) = w.frame(vec![]);
+        assert_eq!(badges(out), ["RGB", "RGB"]);
+    }
+
+    #[test]
     fn tabs_switch_from_home_and_close_only_the_clicked_clean_document() {
         let mut w = Window::new(1440.0);
         for name in ["First", "Second", "Third"] {
@@ -352,10 +387,12 @@ mod tests {
         w.frame(vec![]);
         assert!(w.ctx.read_response(id("in", 0)).is_none(), "Home has no drawing zoom controls");
         assert!(w.app.views.is_empty());
+        assert!(w.ctx.read_response(id("new", 0)).is_none(), "startup has its own New File button");
+        w.document("Zoom");
+        w.frame(vec![]);
         w.click("new", 0);
         assert_eq!(w.app.ui.dialog.as_ref().unwrap().kind, "newDocument");
         w.app.ui.dialog = None;
-        w.document("Zoom");
         w.zoom_component = true;
         w.app.canvas_rect = Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(460.0, 260.0)));
         w.frame(vec![]);

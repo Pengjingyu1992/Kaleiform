@@ -62,6 +62,31 @@ impl CornerWidgets {
         if !any_path && !matches!(live, Some(LiveShape::Rectangle { .. } | LiveShape::Polygon { .. })) {
             return None;
         }
+        // Dense paths don't need all their corner widgets recomputed on every hover or paint.
+        // A plain path's explicitly chosen corners can be resolved directly at full precision.
+        const DENSE: usize = 12_000;
+        if path.anchor_count() > DENSE {
+            let partial = selection.partial(id).filter(|set| !set.is_empty() && set.len() <= 512)?;
+            if live.is_none() {
+                let mut widgets = vec![];
+                let mut offset = 0;
+                let mut prev = 0;
+                for &(si, ai) in partial {
+                    if si >= path.subpaths.len() {
+                        continue;
+                    }
+                    offset += path.subpaths[prev..si].iter().map(|s| s.anchors.len()).sum::<usize>();
+                    prev = si;
+                    let Some(c) = Corner::of(&path.subpaths[si], ai, offset + ai) else { continue };
+                    if c.lu.min(c.lv) * zoom < MIN_SIDE_PX {
+                        continue;
+                    }
+                    let k = (MIN_INSET_PX / (zoom * (1.0 + c.cos()).sqrt())).min(c.lu.min(c.lv) / 2.0);
+                    widgets.push(Widget { corner: c, radius: 0.0, kind: CornerKind::default(), angle: c.angle_deg(), at: c.on_bisector(k) });
+                }
+                return (!widgets.is_empty()).then_some(Self { id, xf: Affine::IDENTITY, widgets, all: false });
+            }
+        }
         let lc = LiveCorners::new(path, live.as_ref())?;
         let det = lc.xf.determinant().abs();
         if det < 1e-12 {

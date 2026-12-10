@@ -261,8 +261,15 @@ impl DocState {
     }
     /// Unsaved changes: the document differs from the saved one (selection changes don't count).
     pub fn is_dirty(&self) -> bool {
-        !Arc::ptr_eq(&self.doc, &self.saved_doc)
-            || self.interaction.as_ref().and_then(|i| i.deferred_move).is_some_and(|m| m.copy || m.offset != vectorcraft_geom::Vec2::ZERO)
+        !Arc::ptr_eq(&self.doc, &self.saved_doc) || self.has_deferred_edit()
+    }
+    /// On close, also check value equality. A no-op copy-on-write transaction
+    /// can replace the Arc without editing the saved document.
+    pub fn has_unsaved_content(&self) -> bool {
+        self.has_deferred_edit() || (!Arc::ptr_eq(&self.doc, &self.saved_doc) && self.doc != self.saved_doc)
+    }
+    fn has_deferred_edit(&self) -> bool {
+        self.interaction.as_ref().and_then(|i| i.deferred_move).is_some_and(|m| m.copy || m.offset != vectorcraft_geom::Vec2::ZERO)
     }
     /// Record the current document as saved.
     pub fn mark_saved(&mut self) {

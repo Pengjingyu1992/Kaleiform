@@ -260,6 +260,7 @@ mod tests {
     fn caption_buttons_take_the_right_end_and_nothing_overlaps_down_to_800_pt() {
         for width in [800.0, 1100.0, 1440.0] {
             let mut w = Win::new(width);
+            w.app.run("file.new", json!({})).unwrap();
             w.frame(vec![]);
             let out = w.frame(vec![]);
             let [min, max, close] = CAPTIONS.map(|c| w.caption(c));
@@ -268,9 +269,17 @@ mod tests {
             assert_eq!((min.right(), max.right()), (max.left(), close.left()));
             let widgets = w.bar_widgets();
             assert!(widgets.len() >= 7, "home, new document, workspace, view controls, search and panels: {widgets:?}");
+            // A tab's close affordance is intentionally nested in that tab, but no other
+            // clickable controls may overlap (including window captions).
+            let target = |part| w.ctx.read_response(Id::new(("top-document-tabs", part, 0))).unwrap().rect;
+            let (tab, tab_close) = (target("tab"), target("close"));
+            assert!(tab.contains_rect(tab_close));
             for (i, a) in widgets.iter().enumerate() {
                 assert!(a.right() <= min.left() - 8.0, "{a:?} runs into the caption buttons at {width}");
                 for b in &widgets[i + 1..] {
+                    if (*a, *b) == (tab, tab_close) || (*b, *a) == (tab, tab_close) {
+                        continue;
+                    }
                     assert!(!a.shrink(0.5).intersects(b.shrink(0.5)), "{a:?} overlaps {b:?} at {width}");
                 }
             }

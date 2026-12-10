@@ -343,6 +343,26 @@ fn release(s: &mut Session, p: &Value) -> Result<Value> {
     if objects.is_empty() {
         return Err(EngineError::Other("there are no objects to release".into()));
     }
+    if build {
+        // Accumulation has triangular growth, including the descendants of each cloned group.
+        // Check before starting an undoable edit or allocating any of the expanded layers.
+        const MAX_BUILD_NODES: usize = 25_000;
+        let mut total = objects.len(); // one new layer per object
+        for (i, node) in n.children().into_iter().flatten().filter(|c| !c.is_layer()).enumerate() {
+            let weight = objects.len() - i;
+            let mut pending = vec![node.as_ref()];
+            while let Some(node) = pending.pop() {
+                total = total.saturating_add(weight);
+                if total > MAX_BUILD_NODES {
+                    return Err(EngineError::Other(
+                        "Cumulative layer release would create too many objects. Use Sequence or smaller groups. Original layers are unchanged."
+                            .into(),
+                    ));
+                }
+                pending.extend(node.children().into_iter().flatten().map(Arc::as_ref));
+            }
+        }
+    }
     let new = s.edit(if build { "Release to Layers (Build)" } else { "Release to Layers (Sequence)" }, |d, sel| {
         // A group's objects go into sublayers of the layer holding it, where it was.
         let (parent, mut index) = if group {
@@ -426,4 +446,28 @@ fn locate(s: &mut Session, p: &Value) -> Result<Value> {
     st.layer_rows = vec![id];
     st.revision += 1;
     Ok(json!({ "id": id.0, "ancestry": ancestry.iter().map(|i| i.0).collect::<Vec<_>>() }))
+}
+
+#[cfg(test)]
+mod release_build_limits {
+    use super::*;
+
+    #[test]
+    fn cumulative_release_is_rejected_atomically_before_a_large_expansion() {
+        let mut s = Session::new();
+        let mut d = Document::new(800.0, 600.0);
+        let layer = d.default_layer();
+        for i in 0..256 {
+            let id = d.alloc_id();
+            let x = f64::from(i);
+            let p = vectorcraft_geom::shapes::rectangle(vectorcraft_geom::Rect::new(x, 10.0, x + 2.0, 12.0));
+            let n = Node::path(id, p, vectorcraft_doc::Appearance::default_art());
+            d.insert(layer, usize::MAX, n).unwrap();
+        }
+        s.add_document(d, None);
+        let before = Arc::clone(&s.doc().unwrap().doc);
+        assert!(s.execute("layer.releaseToLayersBuild", &json!({})).unwrap_err().to_string().contains("Original layers are unchanged"));
+        assert!(Arc::ptr_eq(&s.doc().unwrap().doc, &before));
+        assert_eq!(s.execute("layer.releaseToLayers", &json!({})).unwrap()["ids"].as_array().unwrap().len(), 256);
+    }
 }

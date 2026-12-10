@@ -22,12 +22,70 @@ fn command(app: &mut VectorcraftApp, ui: &mut Ui, icon: &str, label: &str, id: &
     }
 }
 
+fn appearance_button(app: &mut VectorcraftApp, ui: &mut Ui, t: Tokens) {
+    let current = app.session.prefs.ui_brightness.clone();
+    let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
+    let painter = ui.painter();
+    painter.circle_filled(rect.center(), 14.0, if resp.hovered() { t.hover } else { t.button });
+    // Draw the same solid-left, outlined-right mark in every appearance. A font
+    // glyph can reverse its weight or vary in size depending on font fallback.
+    let center = rect.center();
+    let radius = 5.75;
+    let ink = t.text_strong;
+    let left = (0..=24)
+        .map(|i| {
+            let a = std::f32::consts::PI * (0.5 + i as f32 / 24.0);
+            center + vec2(a.cos(), a.sin()) * radius
+        })
+        .collect();
+    painter.add(egui::Shape::convex_polygon(left, ink, Stroke::NONE));
+    painter.circle_stroke(center, radius, Stroke::new(1.0, ink));
+    widgets::focus_ring(ui, &resp, 14);
+    let popup_id = resp.id.with("appearance-menu");
+    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tl!("Appearance")));
+    ui.ctx().accesskit_node_builder(resp.id, |node| {
+        node.set_has_popup(egui::accesskit::HasPopup::Menu);
+        node.set_expanded(open);
+        node.set_description(tl!(appearance_label(&current)));
+    });
+    egui::Popup::menu(&resp.on_hover_text(tl!("Appearance"))).id(popup_id).show(|ui| {
+        let current_label = appearance_label(&current);
+        for (value, label) in [("light", "Light"), ("dark", "Dark"), ("system", "Follow System")] {
+            let active = label == current_label;
+            // Use a real focusable button and publish the selected mode and action.
+            let r = ui.add(egui::Button::new(format!("{}  {}", if active { "✓" } else { " " }, tl!(label))).selected(active));
+            r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, r.enabled(), active, tl!(label)));
+            ui.ctx().accesskit_node_builder(r.id, |node| {
+                node.set_role(egui::accesskit::Role::MenuItemRadio);
+                node.set_toggled(if active { egui::accesskit::Toggled::True } else { egui::accesskit::Toggled::False });
+            });
+            if r.clicked() {
+                let _ = app.run("prefs.set", json!({"key": "uiBrightness", "value": value}));
+                ui.close();
+            }
+        }
+    });
+}
+
+fn appearance_label(value: &str) -> &'static str {
+    match value {
+        "light" | "mediumLight" => "Light",
+        "dark" | "mediumDark" => "Dark",
+        _ => "Follow System",
+    }
+}
+
 pub fn app_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let custom = app.custom_titlebar;
     let bar = egui::Panel::top("app_bar")
-        .exact_size(BAR_HEIGHT)
-        .frame(egui::Frame::NONE.fill(t.app_bar).inner_margin(egui::Margin { left: 0, right: 12, top: 0, bottom: 0 }))
+        .exact_size(if menus::home_showing(app) { 40.0 } else { BAR_HEIGHT })
+        .frame(
+            egui::Frame::NONE
+                .fill(if menus::home_showing(app) { crate::canvas::family_surface(t.dark) } else { t.app_bar })
+                .inner_margin(egui::Margin { left: 0, right: 12, top: 0, bottom: 0 }),
+        )
         .show(ui, |ui| {
             // The native Mac traffic lights live in the left gutter; custom desktop captions
             // occupy their own right-hand region. Neither may steal clicks from document tabs.
@@ -39,12 +97,27 @@ pub fn app_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.add_space(if custom { 12.0 } else { 78.0 / ui.ctx().zoom_factor() });
+                    let full = ui.max_rect();
+                    if menus::home_showing(app) {
+                        if app.session.active().is_some() {
+                            let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+                            let home = ui.interact(rect, Id::new("workspace-home"), Sense::click());
+                            if widgets::paint_icon_button(ui, home, "house", tl!("Home"), true).clicked() {
+                                app.run("app.home", json!({})).ok();
+                            }
+                            let tabs = Rect::from_min_max(pos2(ui.cursor().left() + 4.0, full.top()), pos2(full.right() - 48.0, full.bottom()));
+                            crate::chrome::top_tabs::show(app, ui, tabs);
+                        }
+                        let rect = Rect::from_center_size(pos2(full.right() - 21.0, full.center().y), vec2(28.0, 28.0));
+                        let mut slot = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                        appearance_button(app, &mut slot, t);
+                        return;
+                    }
                     let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
                     let home = ui.interact(rect, Id::new("workspace-home"), Sense::click());
-                    if widgets::paint_icon_button(ui, home, "house", tl!("Home"), menus::home_showing(app)).clicked() {
+                    if widgets::paint_icon_button(ui, home, "house", tl!("Home"), false).clicked() {
                         app.run("app.home", json!({})).ok();
                     }
-                    let full = ui.max_rect();
                     let wide = full.width() >= 1050.0;
                     let tiny = full.width() < 620.0;
                     let search_width = if wide { 230.0 } else { 28.0 };
@@ -52,7 +125,7 @@ pub fn app_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
                         if crate::workspaces::is_builtin(&app.ui.workspace) { tl!(&app.ui.workspace) } else { &app.ui.workspace }.to_string();
                     let text_width = |text: &str| ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(t.font_size), t.text).size().x;
                     let workspace_width = if wide { (text_width(&workspace_name) + 36.0).clamp(112.0, 180.0) } else { 28.0 };
-                    let controls = search_width + workspace_width + 76.0 + 28.0 + if tiny { 18.0 } else { 52.0 + 2.0 * 28.0 + 6.0 * 6.0 };
+                    let controls = search_width + workspace_width + 76.0 + 28.0 + 34.0 + if tiny { 18.0 } else { 52.0 + 2.0 * 28.0 + 6.0 * 6.0 };
                     let split = (full.right() - controls).max(ui.cursor().left() + 100.0);
                     let tabs = Rect::from_min_max(pos2(ui.cursor().left() + 4.0, full.top()), pos2(split - 12.0, full.bottom()));
                     crate::chrome::top_tabs::show(app, ui, tabs);
@@ -69,6 +142,7 @@ pub fn app_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
                         }
                         app.ui.inspector_overlay = !visible;
                     }
+                    appearance_button(app, &mut row, t);
                     let ws = if wide {
                         widgets::command_button(&mut row, "chevron-down", &workspace_name, vec2(workspace_width, 28.0), false)
                     } else {

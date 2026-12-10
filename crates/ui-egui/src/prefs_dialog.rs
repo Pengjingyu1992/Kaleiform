@@ -109,9 +109,15 @@ fn canvas_color(key: &str) -> Option<egui::Color32> {
 /// Per frame: push UI-side preferences into egui / the renderer when they change.
 pub fn apply_runtime(app: &mut VectorcraftApp, ctx: &egui::Context) {
     let p = &app.session.prefs;
-    if let Some(b) = Brightness::parse(&p.ui_brightness)
-        && b != app.ui.brightness
-    {
+    let resolved = if p.ui_brightness == "system" {
+        ctx.system_theme().map(|t| match t {
+            egui::Theme::Dark => Brightness::Dark,
+            egui::Theme::Light => Brightness::Light,
+        })
+    } else {
+        Brightness::parse(&p.ui_brightness)
+    };
+    if let Some(b) = resolved {
         app.ui.brightness = b;
     }
     let want = Applied {

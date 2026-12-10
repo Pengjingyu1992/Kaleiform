@@ -276,12 +276,25 @@ pub fn control_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
                 ui.separator();
                 crate::panels::character::control_bar(app, ui);
                 if sel.is_empty() {
-                    if widgets::flat_button(ui, tl!("Document Setup"), 112.0).clicked() {
-                        app.run("file.documentSetup", json!({})).ok();
-                    }
-                    if widgets::flat_button(ui, tl!("Preferences"), 90.0).clicked() {
-                        app.run("edit.preferences", json!({})).ok();
-                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let settings = widgets::icon_button(ui, "settings", tl!("Document Setup"), false, 24.0);
+                        let choice = egui::Popup::menu(&settings)
+                            .show(|ui| {
+                                if ui.button(tl!("Document Setup")).clicked() {
+                                    ui.close();
+                                    Some("file.documentSetup")
+                                } else if ui.button(tl!("Preferences")).clicked() {
+                                    ui.close();
+                                    Some("edit.preferences")
+                                } else {
+                                    None
+                                }
+                            })
+                            .and_then(|r| r.inner);
+                        if let Some(command) = choice {
+                            app.run(command, json!({})).ok();
+                        }
+                    });
                     return;
                 }
                 // Align buttons.
@@ -581,7 +594,9 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
                     if modern {
                         crate::mcp_panel::status(app, ui);
                     }
-                    if !modern {
+                    // Diagnostics are optional: at high scaling, leave the remaining
+                    // strip for the active tool, job status, and the cancel buttons.
+                    if !modern && ui.available_width() >= 260.0 {
                         ui.label(
                             egui::RichText::new(format!(
                                 "render {:.1} ms · ui {:.1} ms · {:.0} fps",
@@ -630,9 +645,15 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
                         // The message stays English in `ui.status` (agents and tests read it).
                         ui.add(egui::Label::new(egui::RichText::new(crate::i18n::msg(&app.ui.status)).size(11.0).color(t.text)).truncate())
                             .on_hover_text(crate::i18n::msg(&app.ui.status));
-                    } else if modern {
-                        let dirty = app.session.active().is_some_and(|d| d.is_dirty());
-                        ui.label(egui::RichText::new(if dirty { tl!("Unsaved changes") } else { tl!("Saved") }).size(11.0).color(t.text_dim));
+                    } else if modern && let Some(doc) = app.session.active() {
+                        let label = if doc.is_dirty() {
+                            "Unsaved changes"
+                        } else if doc.path.is_none() {
+                            "Not saved yet"
+                        } else {
+                            "Saved"
+                        };
+                        ui.label(egui::RichText::new(tl!(label)).size(11.0).color(t.text_dim));
                     }
                 });
             });
@@ -916,6 +937,7 @@ mod tests {
                         app.services.native_menu = Some(crate::native_menu::NativeMenu::new(Box::new(MenuBackend)));
                     }
                     app.custom_titlebar = custom;
+                    app.run("file.new", json!({})).unwrap();
                     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 600.0));
                     for _ in 0..2 {
                         let mut input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
@@ -1009,6 +1031,33 @@ mod tests {
         frame(&mut app, vec![press(false)]);
         assert_eq!(app.session.documents().len(), 1, "the × closed the first document");
         assert!(super::CLOSE_BEFORE_TITLE == cfg!(target_os = "macos"));
+    }
+
+    #[test]
+    fn narrow_status_bar_keeps_messages_without_overlapping_diagnostics() {
+        fn has(shapes: &[egui::epaint::ClippedShape], needle: &str) -> bool {
+            fn contains(shape: &egui::Shape, needle: &str) -> bool {
+                match shape {
+                    egui::Shape::Text(t) => t.galley.text().contains(needle),
+                    egui::Shape::Vec(v) => v.iter().any(|s| contains(s, needle)),
+                    _ => false,
+                }
+            }
+            shapes.iter().any(|s| contains(&s.shape, needle))
+        }
+        let mut app = crate::VectorcraftApp::new(Session::new(), Default::default());
+        app.run("file.new", json!({"width": 1000, "height": 800})).unwrap();
+        app.status("QA status message");
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        for (width, diagnostics) in [(400.0, false), (1100.0, true)] {
+            let raw =
+                egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0))), ..Default::default() };
+            let mut result = ctx.run_ui(raw, |ui| super::status_bar(&mut app, ui));
+            result.textures_delta.clear();
+            assert_eq!(has(&result.shapes, "fps"), diagnostics);
+            assert!(has(&result.shapes, "QA status"), "status message at {width}");
+        }
     }
 
     /// One headless frame of the status bar; returns the artboard navigator's buttons, left to

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/app-icon/kaleiform-1024.png" width="144" height="144" alt="虹构 Kaleiform Logo"></p>
+<p align="center"><img src="assets/app-icon/kaleiform-macos-1024.png" width="144" height="144" alt="虹构 Kaleiform Logo"></p>
 
 <h1 align="center">虹构 · Kaleiform</h1>
 
@@ -17,7 +17,9 @@
 它不是从零编写的全新绘图引擎，也不是 VectorCraft / ArtCraft 的官方发行版。
 上游代码、作者和第三方资产的版权及许可声明均予以保留。
 
-**当前已公开的 macOS 预览版为 [`0.7.0-kaleiform.19`](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/v0.7.0-kaleiform.19)；Windows/Linux 提供[独立桌面预览 18](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.18)。** 适合体验、学习与参与开发；重要作品请保留原件并经常另存。
+**当前已公开的 macOS 预览版为 [`0.7.0-kaleiform.26`](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/v0.7.0-kaleiform.26)；Windows/Linux 提供[独立桌面预览 18](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.18)。** 适合体验、学习与参与开发；重要作品请保留原件并经常另存。
+预览 26 更新图标、深浅色工作区、直接选择和平滑工具，增强了多色图像描摹，并在新建文件和文件标签中直接显示 RGB / CMYK。见[预览 26 发布说明](docs/release-preview26.md)。
+
 预览 19 面向 Apple Silicon。修正 EPS/PDF 裁剪和 DXF 布局字段，减少密集路径拖动的准备时间，并为密集原生文档使用紧凑存储。见[预览 19 发布说明](docs/release-preview19.md)。
 预览 12 在预览 11 的后台描摹、首帧渲染、界面轻量化和大选区响应优化基础上，增加密集图稿拖动缓存：高保真图像描摹和大量路径移动时，拖动期间使用有界透明预览，松手后一次性精确提交矢量变换。见 [复杂图案拖动说明](docs/dense-drag.md)、[性能第三轮](docs/performance-round3.md)、[界面质感第二轮](docs/polish-round2.md) 和 [稳定性第一轮](docs/stability-round1.md)。
 预览 15 发布新的 macOS 工作区与布局改进，并修正性能诊断快捷键在非 macOS 平台与文档设置冲突的问题。恢复副本支持勾选与确认后批量删除，属性面板快速操作增加“释放复合路径”，新建画布详情统一尺寸、出血和高级设置的对齐与间距。见[预览 15 发布说明](docs/release-preview15.md)和[工作区说明](docs/macos-workspace.md)。预览 14 保留为未公开候选，不改写已有标签；已发布安装包的版本以上方 Release 链接为准。
@@ -48,16 +50,22 @@ Linux 的持续构建见 [Linux packages](https://github.com/Pengjingyu1992/Kale
 
 **预览 6** 加入 macOS 紧凑顶栏：文档使用圆角标签，带新建、关闭和未保存提示，右侧提供适合画板与缩放操作；不再显示居中的应用名。顶栏按钮底色缩小并增加上下留白，点击区域保持不变。“新建画布”只保留一个缩小后的预设窗口，参数可滚动，画板排列等高级选项已合并，创建按钮保持可见，并修正了右侧背景覆盖窗口圆角的问题。首页最近文件改为后台加载的缩略图网格，文件名自动省略，完整路径仅在悬浮提示中显示；预览只在本机内存中缓存。首页不再显示重复的“快速新建文件”预设区，预设统一保留在“新建文件”窗口中。本次验证范围和限制见 [预览 6 测试报告](docs/qa-2026-10-13.md)。
 
-![虹构中文界面](docs/images/kaleiform-interface.png)
+
 
 **预览 6 修正版**补上了 macOS“保存 / 另存为”的格式下拉框，可直接选择 AI、EPS、PDF、SVG、
 压缩 SVG、DXF、虹构文档或模板；新文件首次保存默认建议 PDF 兼容 AI，已有文件仍按原格式保存。
 同时包含仓库已合入的 JPEG 解码修复。保存格式的改动属于虹构应用自身，不修改 macOS 系统设置。
 
+## 最新界面
+
+![虹构中文深色工作区](docs/images/kaleiform-interface.png)
+
+[启动页](docs/images/kaleiform-home.png) · [浅色工作区](docs/images/kaleiform-interface-light.png) · [新建文件与 RGB / CMYK](docs/images/kaleiform-new-document.png)
+
 ## 下载与安装
 
 1. 打开 [Releases](https://github.com/Pengjingyu1992/Kaleiform/releases)，选择最新的虹构预览版。
-2. Apple Silicon Mac 下载 `kaleiform-0.7.0-kaleiform.16-macos-arm64.dmg`。
+2. Apple Silicon Mac 下载 `kaleiform-0.7.0-kaleiform.26-macos-arm64.dmg`。
 3. 打开 DMG，将 **虹构.app** 拖入 **Applications / 应用程序**，从应用程序文件夹启动。
 4. 本版只有 ad-hoc 本地签名，**没有 Apple Developer ID 签名或公证**。如果 macOS 拦截，
    先核对下载来源和 SHA-256，再按系统提示前往“系统设置 → 隐私与安全性 → 仍要打开”。

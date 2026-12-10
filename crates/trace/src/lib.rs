@@ -36,6 +36,8 @@ mod fit;
 mod logo;
 mod mosaic;
 mod quantize;
+mod rounding;
+mod shared_edges;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -205,6 +207,8 @@ pub struct TraceParams {
     pub paths: f64,
     /// Corners 0–100: higher keeps more corners.
     pub corners: f64,
+    /// Shape-preserving corner smoothing (0–100); zero leaves the original trace unchanged.
+    pub smoothing: f64,
     /// Noise: areas smaller than this many pixels are ignored. (Flat Logo mode: areas smaller than
     /// `noise / 10` pixels of the source image.)
     pub noise: u32,
@@ -239,6 +243,7 @@ impl Default for TraceParams {
             swatches: vec![],
             paths: 50.0,
             corners: 75.0,
+            smoothing: 0.0,
             noise: 25,
             method: Method::Abutting,
             ignore_white: false,
@@ -394,7 +399,9 @@ fn trace_inner(img: &Raster, params: &TraceParams, max_anchors: usize, control: 
         return Err(TraceError::MemoryLimit);
     }
     if params.mode == Mode::Logo {
-        return logo::trace_logo(img, params, max_anchors);
+        let mut result = logo::trace_logo(img, params, max_anchors)?;
+        rounding::round(&mut result, params.smoothing, max_anchors, None, control)?;
+        return Ok(result);
     }
     control.set_stage(Stage::Palette);
     let mut q = quantize(img, params);
@@ -427,14 +434,27 @@ fn trace_inner(img: &Raster, params: &TraceParams, max_anchors: usize, control: 
     }
     let layers: Vec<(usize, usize)> =
         order.iter().copied().enumerate().filter(|&(_, ci)| !(params.ignore_white && is_white(q.palette[ci]))).collect();
+    // Do not preserve the pixel-grid corners as real corners at high Smooth values.
+    // Fitting is still per original loop; no resampling, palette or component membership changes.
+    let smoothing = (params.smoothing / 100.0).clamp(0.0, 1.0);
+    // Do not refit the two sides of an abutting multicolour boundary independently.
+    // These get their smoothing from the shared, shape-preserving post-pass below.
+    let estimate = if params.method == Method::Abutting && params.mode != Mode::BlackAndWhite { 0.0 } else { smoothing };
+    let shared = (params.method == Method::Abutting && layers.len() > 1 && !params.strokes && smoothing > 0.0).then_some(shared_edges::Edges {
+        labels: &q.labels,
+        width: w,
+        height: h,
+        amount: smoothing,
+    });
     let job = Layers {
         q: &q,
+        shared: shared.as_ref(),
         rank: &rank,
         params,
         opts: fit::FitOptions {
-            polygon_tol: params.polygon_tolerance(),
-            fit_tol: params.fit_tolerance(),
-            corner_angle: params.corner_angle(),
+            polygon_tol: params.polygon_tolerance() + 1.25 * estimate,
+            fit_tol: params.fit_tolerance() + 0.85 * estimate,
+            corner_angle: params.corner_angle() + (110.0 - params.corner_angle()).max(0.0) * estimate,
             snap_lines: params.snap_curves_to_lines,
         },
         w,
@@ -452,12 +472,17 @@ fn trace_inner(img: &Raster, params: &TraceParams, max_anchors: usize, control: 
             out.palette.push(color);
         }
     }
+    let labels = (params.method == Method::Abutting).then_some(rounding::Labels { labels: &q.labels, width: w, height: h });
+    if shared.is_none() {
+        rounding::round(&mut out, params.smoothing, max_anchors, labels, control)?;
+    }
     Ok(out)
 }
 
 /// What tracing one colour layer needs.
 struct Layers<'a> {
     q: &'a Quantized,
+    shared: Option<&'a shared_edges::Edges<'a>>,
     /// Each palette entry's layer, bottom (0) up.
     rank: &'a [usize],
     params: &'a TraceParams,
@@ -517,17 +542,21 @@ impl Layers<'_> {
             paths.push(TracedPath { path, color, pixels, stroke });
             true
         };
+        let outline = |l: &Loop| match self.shared {
+            Some(s) => s.outline(l, opts),
+            None => Ok(fit::fit_loop(l, opts)),
+        };
         for comp in trace_mask(&mask, w, h) {
             if !control::checkpoint(1) {
                 return None;
             }
-            let Some(outer) = fit::fit_loop(&comp.outer, opts) else { continue };
+            let Some(outer) = outline(&comp.outer).ok()? else { continue };
             let mut subs = vec![outer];
             for hole in &comp.holes {
                 if hole.area2.abs() / 2 < min_hole && params.noise > 0 {
                     continue;
                 }
-                subs.extend(fit::fit_loop(hole, opts));
+                subs.extend(outline(hole).ok()?);
             }
             if !add(PathData::new(subs), comp.pixels, area_stroke) {
                 return None;

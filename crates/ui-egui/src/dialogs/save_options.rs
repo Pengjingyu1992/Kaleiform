@@ -460,6 +460,19 @@ mod tests {
     }
 
     #[test]
+    fn save_as_svg_cancel_clears_pending_status_without_writing() {
+        let (mut app, written, _) = desktop("cancelled.svg");
+        app.run("file.saveAs", json!({})).unwrap();
+        assert!(app.ui.status.contains("cancelled.svg"));
+        crate::dialogs::cancel(&mut app);
+        assert!(app.ui.dialog.is_none());
+        assert!(written.borrow().is_empty());
+        assert!(app.session.active().unwrap().path.is_none());
+        assert!(!app.ui.status.contains("cancelled.svg"));
+        assert!(!app.ui.status.is_empty());
+    }
+
+    #[test]
     fn save_as_svg_opens_svg_options_then_writes_svg() {
         let (mut app, written, picks) = desktop("art.svg");
         let r = app.run("file.saveAs", json!({})).unwrap();
@@ -472,6 +485,8 @@ mod tests {
         let d = dialog(&app);
         assert_eq!((d.kind.as_str(), d.str("path").as_str(), d.str("mode").as_str()), ("svgOptions", "art.svg", "save"));
         assert!(written.borrow().is_empty(), "nothing is written before OK");
+        assert!(app.ui.status.contains("art.svg"));
+        assert!(!app.ui.status.starts_with("Saved "), "pending options do not report success");
         frame(&mut app, false);
         assert!(app.ui.dialog.is_some(), "drawing keeps it open");
         app.ui.dialog.as_mut().unwrap().fields.insert("outlineText".into(), json!(true));

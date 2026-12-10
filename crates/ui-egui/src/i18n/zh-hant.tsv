@@ -684,7 +684,7 @@
 	Divide Slices…	分割切片…
 	Divide Vertically Into	垂直分割為
 	Do Not Move	不移動
-	Do you want to save the changes you made to “{name}”?	要儲存對「{name}」所做的變更嗎？
+	Do you want to save the changes you made to “{name}”?	關閉前要儲存對「{name}」的變更嗎？
 	Document	文件
 	Document Color Mode	文件色彩模式
 	Document Info	文件資訊
@@ -3297,3 +3297,29 @@ axis	Both	兩者
 @msg	native image drag is unavailable	原生圖片拖曳無法使用
 @msg	no PNG was generated	未產生 PNG 圖片
 @msg	no bounded image-transfer reader	圖片互通讀取服務無法使用
+	Project has unsaved changes	有未儲存的變更
+
+	Not saved yet	尚未儲存
+	Standard SVG saves the artwork, but not all editing data. Enable Preserve Editing Capabilities or save a native copy to keep it.	標準 SVG 會保留圖稿，但無法保留所有編輯資料。如需完整編輯功能，請啟用「保留編輯功能」或另存原生檔案。
+
+	Manage	管理
+	Automatically clears every 30 days. Original files are kept.	每 30 天自動清除記錄，不刪除檔案。
+	Remove Selected	移除所選
+	Deselect All	取消全選
+	No recent items	暫無最近使用記錄。
+@msg	Pathfinder stopped: selection is too complex. Try merging smaller groups. Original paths are unchanged.	路徑運算已停止：所選路徑過於複雜。請分批合併，原路徑沒有改動。
+
+@msg	Cumulative layer release would create too many objects. Use Sequence or smaller groups. Original layers are unchanged.	累積釋放會產生過多物件。請改用「順序」或先分組，原圖層沒有變更。
+	Drag to preview smoothing. Enter applies it; Esc cancels.	拖曳預覽平滑效果。按 Enter 套用，按 Esc 取消。
+	Select vector paths to smooth them with this slider.	選取向量路徑後，這個滑桿會平滑所選圖形。
+@msg	Too many anchors for live smoothing. Select fewer paths.	選取的錨點太多，無法即時平滑。請減少選取的路徑。
+
+	Follow System	跟隨系統
+	Confirm SVG options to save {name}.	確認 SVG 選項後才會儲存 {name}。
+	File moved or deleted: {name}	檔案已移動或刪除：{name}
+	Locate File…	尋找檔案…
+	Remove from Recent Files	從最近使用移除
+	Removed from Recent Files	已從最近使用移除
+	Save cancelled. The original file was not changed.	已取消儲存。原始檔案未變更。
+	Saved {path} with {count} note(s): {note}	已儲存 {path}，有 {count} 則提示：{note}
+	Vector illustration	向量插畫
