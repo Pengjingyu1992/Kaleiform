@@ -17,7 +17,7 @@
 它不是从零编写的全新绘图引擎，也不是 VectorCraft / ArtCraft 的官方发行版。
 上游代码、作者和第三方资产的版权及许可声明均予以保留。
 
-**当前已公开的 macOS 预览版为 [`0.7.0-kaleiform.26`](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/v0.7.0-kaleiform.26)；Windows/Linux 提供[独立桌面预览 18](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.18)。** 适合体验、学习与参与开发；重要作品请保留原件并经常另存。
+**当前已公开的 macOS 预览版为 [`0.7.0-kaleiform.26`](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/v0.7.0-kaleiform.26)；Windows/Linux 提供[独立桌面预览 26](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.26)。** 适合体验、学习与参与开发；重要作品请保留原件并经常另存。
 预览 26 更新图标、深浅色工作区、直接选择和平滑工具，增强了多色图像描摹，并在新建文件和文件标签中直接显示 RGB / CMYK。见[预览 26 发布说明](docs/release-preview26.md)。
 
 预览 19 面向 Apple Silicon。修正 EPS/PDF 裁剪和 DXF 布局字段，减少密集路径拖动的准备时间，并为密集原生文档使用紧凑存储。见[预览 19 发布说明](docs/release-preview19.md)。
@@ -28,11 +28,13 @@
 本版已同步至官方固定提交 `21355945`，包含官方 `v0.7.0` 之后的改动，
 并加入默认动作翻译、浮出面板布局和偏移路径保护。同步范围见 [集成说明](docs/upstream-integration-2026-10-10.md)。
 当前提供 **macOS Apple Silicon（M1 / M2 / M3 / M4 等）**、**Windows 10/11 x64** 和 **Linux x86_64** 预览安装包。
-Windows 的 MSI/便携 ZIP、Linux 的 DEB/RPM/AppImage/便携包见[独立桌面预览 18](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.18)。
+Windows 的 MSI/便携 ZIP、Linux 的 DEB/RPM/AppImage/便携包见[独立桌面预览 26](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.26)。
 Windows 包未配置 Authenticode 签名；Linux 要求 glibc 2.35 以上。安装与验收边界见 [Windows 指南](docs/windows.md)及 [Linux 指南](docs/linux.md)。
 源码还保留 Windows ARM64、Linux ARM64、FreeBSD 和 Web 构建入口，
 这些平台尚未提供本项目经验证的正式安装包。
 不要把“源码有构建支持”理解为“所有平台已完成测试”。
+
+**桌面预览 26**：统一新版小狗图标、最近文件管理、RGB／CMYK 提示和描摹平滑。Windows 与 Linux 已完成安装／功能验收；5 万路径的极端渲染仍可能卡顿，未达到原性能目标。[更新说明](docs/release-desktop-0.7.0-kaleiform.26.md)
 
 **Windows/Linux 工作区更新**：两端现已复用 macOS 预览 17 的紧凑文档标签、画布优先布局、
 属性检查器和新建窗口，保留 Windows/Linux 的窗口按钮与完整菜单。
@@ -71,9 +73,9 @@ Linux 的持续构建见 [Linux packages](https://github.com/Pengjingyu1992/Kale
    先核对下载来源和 SHA-256，再按系统提示前往“系统设置 → 隐私与安全性 → 仍要打开”。
    不需要关闭系统的全局安全检查。具体步骤及 ZIP 备选见 [安装指南](docs/installation.md)。
 
-Windows 用户从[桌面预览 18](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.18) 下载 MSI 或 portable.zip，核对同页 Windows `.sha256` 后安装或解压；便携版运行 `vectorcraft.exe`。
+Windows 用户从[桌面预览 26](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.26) 下载 MSI 或 portable.zip，核对同页 Windows `.sha256` 后安装或解压；便携版运行 `vectorcraft.exe`。
 
-Linux 用户从[同一桌面预览](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.18)下载对应格式及 `vectorcraft-0.7.0-kaleiform.18-linux-x86_64.sha256`，
+Linux 用户从[同一桌面预览](https://github.com/Pengjingyu1992/Kaleiform/releases/tag/desktop-v0.7.0-kaleiform.26)下载对应格式及 `vectorcraft-0.7.0-kaleiform.26-linux-x86_64.sha256`，
 按 [Linux 安装指南](docs/linux.md) 校验后安装。Linux 安装包已通过最小 Ubuntu 运行检查，
 Fedora/RPM 安装和真实硬件等验收边界见指南；原 Mac 文件及校验清单继续保留。
 
