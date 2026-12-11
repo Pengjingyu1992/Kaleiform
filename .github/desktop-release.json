@@ -1,10 +1,10 @@
 {
-  "version": "0.7.0-kaleiform.18",
-  "source_sha": "5e3445817239c783e8e2d7537f9e04f7ce51769b",
+  "version": "0.7.0-kaleiform.26",
+  "source_sha": "c7fdb326583bf2fbf81492bbe198bdbeacc39fdc",
   "checks": {
-    "Windows x64 packages": 41330343067,
-    "Linux packages": 41330343026,
-    "CI": 41330342959,
-    "Packaging lint": 41330343030
+    "Windows x64 packages": 48639905577,
+    "Linux packages": 48639905605,
+    "CI": 48639905726,
+    "Packaging lint": 48639905757
   }
 }
