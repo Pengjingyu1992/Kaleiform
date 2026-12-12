@@ -66,6 +66,12 @@ Linux 的持续构建见 [Linux packages](https://github.com/Pengjingyu1992/Kale
 
 ## 下载与安装
 
+**复制给 Agent：**
+
+```text
+请从这个仓库的 Releases 下载适配我电脑系统和架构的已发布版本，安装后用示例素材实际跑通一次：https://github.com/Pengjingyu1992/Kaleiform
+```
+
 1. 打开 [Releases](https://github.com/Pengjingyu1992/Kaleiform/releases)，选择最新的虹构预览版。
 2. Apple Silicon Mac 下载 `kaleiform-0.7.0-kaleiform.26-macos-arm64.dmg`。
 3. 打开 DMG，将 **虹构.app** 拖入 **Applications / 应用程序**，从应用程序文件夹启动。
