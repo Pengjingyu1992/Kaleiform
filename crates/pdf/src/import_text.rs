@@ -47,13 +47,10 @@ impl Placement {
         let up = Vec2::new(dir.y, -dir.x);
         let size = ey.dot(up);
         let slant = ey.dot(dir) / size;
-        (origin.is_finite() && size.is_finite() && slant.is_finite() && size > 0.01 && size < 1e5 && upright).then(|| Self {
-            origin,
-            dir,
-            size,
-            h_scale: w / size * 100.0,
-            slant,
-        })
+        if !(origin.is_finite() && size.is_finite() && slant.is_finite() && size > 0.01 && size < 1e5 && upright) {
+            return None;
+        }
+        Some(Self { origin, dir, size, h_scale: w / size * 100.0, slant })
     }
 
     fn up(&self) -> Vec2 {

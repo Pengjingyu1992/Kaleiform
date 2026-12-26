@@ -42,7 +42,7 @@ fn wait<T>(future: impl std::future::Future<Output = T>) -> T {
     }
     let waker = std::task::Waker::from(std::sync::Arc::new(Wake(std::thread::current())));
     let mut context = std::task::Context::from_waker(&waker);
-    let mut future = Box::pin(future);
+    let mut future = std::pin::pin!(future);
     loop {
         match future.as_mut().poll(&mut context) {
             std::task::Poll::Ready(value) => return value,
