@@ -92,7 +92,8 @@ fn recording_app() -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let h = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
+        let (mut stream, _) = listener.accept().unwrap();
+        crate::pairing::Secret::parse(&"ab".repeat(32)).unwrap().accept(&mut stream).unwrap();
         let mut out = stream.try_clone().unwrap();
         let mut seen = vec![];
         for line in BufReader::new(stream).lines() {
@@ -109,7 +110,7 @@ fn recording_app() -> (String, std::thread::JoinHandle<Vec<Value>>) {
 fn export_is_the_same_call_in_the_app_and_headless() {
     let args = json!({"format": "png", "artboard": 1, "options": {"scale": 2, "artboard": 0, "range": "1-2"}});
     let (addr, app) = recording_app();
-    let mut remote = Remote::connect(&addr).unwrap();
+    let mut remote = Remote::with_secret(&addr, crate::pairing::Secret::parse(&"ab".repeat(32)).unwrap()).unwrap();
     assert!(!call_tool(&mut remote, "export", &args).is_error);
     drop(remote);
     let seen = app.join().unwrap();

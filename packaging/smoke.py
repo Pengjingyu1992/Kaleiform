@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise installed Kaleiform binaries on Windows and Linux."""
 import argparse
+import hmac
+import secrets
 import json
 import os
 from pathlib import Path
@@ -127,10 +129,32 @@ def preview26_cli(cli, work, env):
     print("CLI: rounded paths, one-step undo and native CMYK reopen passed", flush=True)
 
 
+def pair(stream, key):
+    """Authenticate both endpoints before sending any JSON, including diagnostic requests."""
+    client = secrets.token_bytes(32)
+    stream.write(b"KLF1" + client)
+    stream.flush()
+    if stream.read(4) != b"KLF1":
+        raise RuntimeError("Unexpected control protocol")
+    server, proof = stream.read(32), stream.read(32)
+
+    def tag(role):
+        return hmac.digest(key, b"Kaleiform/control/v1/" + role + client + server, "sha256")
+
+    if len(server) != 32 or not hmac.compare_digest(proof, tag(b"server")):
+        raise RuntimeError("Control server authentication failed")
+    stream.write(tag(b"client"))
+    stream.flush()
+    if stream.read(2) != b"OK":
+        raise RuntimeError("Control client authentication failed")
+
+
 def run(bindir, desktop, work, extended=False):
     suffix = ".exe" if os.name == "nt" else ""
     cli = bindir / f"vectorcraft-cli{suffix}"
     app = bindir / f"vectorcraft{suffix}"
+    if sys.platform == "darwin" and (bindir / "Kaleiform").is_file():
+        app = bindir / "Kaleiform"
     runtime_env = dict(os.environ)
     if os.name == "nt":
         # Installed builds must not accidentally load DLLs from Visual Studio/Rust SDK paths.
@@ -161,7 +185,8 @@ def run(bindir, desktop, work, extended=False):
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
-    env = dict(runtime_env, VECTORCRAFT_NO_PREFS="1")
+    key = secrets.token_bytes(32)
+    env = dict(runtime_env, VECTORCRAFT_NO_PREFS="1", KALEIFORM_CONTROL_TOKEN=key.hex())
     progress("Starting the desktop application")
     with (work / "desktop.log").open("w+", encoding="utf-8", errors="replace") as log:
         proc = subprocess.Popen([str(app), "--control", str(port), str(native)], env=env, stdout=log, stderr=log, cwd=work)
@@ -182,6 +207,7 @@ def run(bindir, desktop, work, extended=False):
                 progress("Desktop control channel connected")
                 conn.settimeout(20)
                 f = conn.makefile("rwb")
+                pair(f, key)
 
                 def call(method, params=None):
                     f.write(json.dumps({"id": 1, "method": method, "params": params or {}}).encode() + b"\n")

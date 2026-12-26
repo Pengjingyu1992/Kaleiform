@@ -3208,12 +3208,12 @@ theme	Appearance	外観
 	Stop Bridge	ブリッジを停止
 	Start Local Bridge	ローカルブリッジを起動
 	Client Configuration	クライアント設定
-	Copy Configuration	設定をコピー
+	Copy with pairing key	ペアリングキー付きでコピー
 	No requests yet	リクエストはまだありません
 	Succeeded	成功
 	Failed	失敗
 	Accepted	受け付け済み
-	Client identity is not verified by this bridge.	このブリッジはクライアントの身元を検証していません。
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	ペアリングキーでこのブリッジの全機能が使えます。信頼できるクライアントとのみ共有してください。
 	Connected clients can read and edit documents. Their model service may receive returned content.	接続したクライアントは文書の読み取りと編集ができます。返された内容がモデルサービスに送られる場合があります。
 	Other Request	その他のリクエスト
 	Port	ポート

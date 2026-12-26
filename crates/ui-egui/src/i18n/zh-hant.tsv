@@ -3268,12 +3268,12 @@ axis	Both	兩者
 	Stop Bridge	停止介面
 	Start Local Bridge	啟動本機介面
 	Client Configuration	用戶端設定
-	Copy Configuration	複製設定
+	Copy with pairing key	複製設定（含配對金鑰）
 	No requests yet	尚無請求
 	Succeeded	成功
 	Failed	失敗
 	Accepted	已接收
-	Client identity is not verified by this bridge.	此介面尚未驗證用戶端身分。
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	配對金鑰可授予此介面的完整權限。請僅與信任的用戶端共享。
 	Connected clients can read and edit documents. Their model service may receive returned content.	連線的用戶端可讀取及編輯文件，傳回的內容可能傳送給其模型服務。
 	Other Request	其他請求
 	Port	連接埠

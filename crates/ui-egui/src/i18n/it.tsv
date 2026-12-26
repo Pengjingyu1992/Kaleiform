@@ -3786,12 +3786,12 @@ axis	Both	Entrambi
 	Stop Bridge	Arresta bridge
 	Start Local Bridge	Avvia bridge locale
 	Client Configuration	Configurazione del client
-	Copy Configuration	Copia configurazione
+	Copy with pairing key	Copia con chiave di abbinamento
 	No requests yet	Nessuna richiesta
 	Succeeded	Operazione riuscita
 	Failed	Operazione non riuscita
 	Accepted	Accettato
-	Client identity is not verified by this bridge.	Questo bridge non verifica l’identità del client.
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	La chiave di abbinamento dà pieno accesso al bridge. Condividila solo con client affidabili.
 	Connected clients can read and edit documents. Their model service may receive returned content.	I client connessi possono leggere e modificare i documenti. Il loro servizio di modelli può ricevere il contenuto restituito.
 	Other Request	Altra richiesta
 	Port	Porta

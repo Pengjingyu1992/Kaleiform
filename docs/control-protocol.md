@@ -5,11 +5,45 @@ It is off until explicitly started (or launched with `--control`); the manager c
 requests and stop the listener and registered connections. Pause is enforced before control
 dispatch and cannot be resumed by a request on that same paused bridge. It does not undo work
 already completed, or cancel background jobs and deferred screenshots already accepted.
-The transport remains unauthenticated: connection counts do not establish
-client identity or per-document authorization. See [workspace and MCP scope](macos-workspace.md).
+## Pairing
 
-`vectorcraft --control <port>` listens on `127.0.0.1:<port>` (loopback only). One JSON request per line:
-`{"id": 1, "method": "ui.inspect", "params": {}}` → `{"id": 1, "ok": true, "result": {...}}` or `{"id":1,"ok":false,"error":"..."}`.
+The bridge binds only to `127.0.0.1`. A start from Window → MCP Connections generates a new
+32-byte random key. The preview masks the key. **Copy with pairing key** puts a working MCP
+configuration on the clipboard. Use it only with a trusted client. Stop the bridge to disconnect
+all clients and invalidate that session. Copy a new configuration after the next manual start.
+
+For an automated launch pass the same 64 hexadecimal digits in the environment of both processes.
+Generate a new secret for each run. Do not store it in shell history, arguments or logs.
+
+```sh
+key="$(openssl rand -hex 32)"
+KALEIFORM_CONTROL_TOKEN="$key" vectorcraft --control 7979 &
+# Once the desktop is ready, start the stdio bridge in the same shell.
+KALEIFORM_CONTROL_TOKEN="$key" vectorcraft-cli mcp --connect 127.0.0.1:7979
+unset key
+```
+
+Both `--control` and `VECTORCRAFT_CONTROL_PORT` refuse to listen if the key is absent or
+malformed. Each TCP connection, including reconnects, must complete a bounded binary handshake
+before the first JSON byte. There is no legacy fallback. Use the matching CLI or the client in
+`packaging/smoke.py`. The handshake has a five-second read deadline.
+
+1. The client writes ASCII `KLF1` and a fresh 32-byte client nonce.
+2. The server writes `KLF1`, a fresh 32-byte server nonce and a 32-byte server proof.
+3. The client verifies the proof and writes its own 32-byte client proof.
+4. The server verifies the client proof and writes ASCII `OK`. Any failure closes the connection.
+
+Each proof uses HMAC-SHA256 with the hex-decoded key. The input is the ASCII prefix
+`Kaleiform/control/v1/`, the ASCII role (`server` or `client`), the raw client nonce and the raw
+server nonce in order, without separators or line endings. The key itself stays off the wire.
+This verifies possession of a shared secret. It grants all control methods across documents,
+including file access. Messages after pairing are plaintext on loopback. Never forward this port.
+See [workspace and MCP scope](macos-workspace.md).
+
+## Requests after pairing
+
+One JSON request per line. For example, `{"id": 1, "method": "ui.inspect", "params": {}}`
+returns `{"id": 1, "ok": true, "result": {...}}` or `{"id":1,"ok":false,"error":"..."}`.
 
 **Only requests are read.** Every line must be a JSON object with a string `method` (`id` and `params`
 are optional; blank lines are skipped). Anything else gets one error reply
@@ -18,8 +52,7 @@ nothing sent after it on that connection runs. That covers text that isn't JSON,
 an object without `method`, invalid UTF-8, and a line longer than 4 MiB. An HTTP request (for example a
 web page's cross-origin `fetch` to `127.0.0.1:<port>`) therefore can't smuggle a command in its body:
 its request line is rejected first. At most 16 connections are served at once; further ones get an error
-line and are closed. Clients that get an error reply should reconnect. The port has no authentication,
-so only enable it while you use it. Transport: `apps/vectorcraft/src/control_server.rs`.
+line and are closed. After a framing error, reconnect and pair again. Transport: `apps/vectorcraft/src/control_server.rs`.
 
 | Method | Params | |
 |---|---|---|

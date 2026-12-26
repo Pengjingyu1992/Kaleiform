@@ -672,3 +672,5 @@
 	Drag to preview smoothing. Enter applies it; Esc cancels.	Přetažením zobrazíte náhled. Enter změnu použije, Esc ji zruší.
 	Select vector paths to smooth them with this slider.	Vyberte vektorové cesty, které chcete tímto posuvníkem vyhladit.
 @msg	Too many anchors for live smoothing. Select fewer paths.	Příliš mnoho kotevních bodů pro živé vyhlazení. Vyberte méně cest.
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	Párovací klíč umožňuje plný přístup k mostu. Sdílejte jej pouze s důvěryhodnými klienty.
+	Copy with pairing key	Kopírovat s párovacím klíčem

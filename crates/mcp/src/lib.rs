@@ -17,6 +17,7 @@
 mod backend;
 mod headless;
 pub mod logging;
+pub mod pairing;
 mod prompts;
 mod resources;
 mod server;

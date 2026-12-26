@@ -1,7 +1,8 @@
 //! Where MCP tool calls end up: a control-channel method call.
 
+use crate::pairing::Secret;
 use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -22,12 +23,17 @@ pub struct Remote {
     addr: String,
     conn: Option<(BufReader<TcpStream>, TcpStream)>,
     next_id: u64,
+    key: Secret,
 }
 
 impl Remote {
     /// Connect to `addr` (e.g. `127.0.0.1:7979`), failing fast when nothing is listening.
     pub fn connect(addr: &str) -> std::io::Result<Self> {
-        let mut r = Self { addr: addr.to_string(), conn: None, next_id: 1 };
+        Self::with_secret(addr, Secret::from_env()?)
+    }
+
+    pub fn with_secret(addr: &str, key: Secret) -> std::io::Result<Self> {
+        let mut r = Self { addr: addr.to_string(), conn: None, next_id: 1, key };
         r.reconnect()?;
         Ok(r)
     }
@@ -38,21 +44,21 @@ impl Remote {
 
     fn reconnect(&mut self) -> std::io::Result<()> {
         self.conn = None;
-        let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, format!("cannot resolve {}", self.addr));
-        for sa in self.addr.to_socket_addrs()? {
-            match TcpStream::connect_timeout(&sa, Duration::from_millis(800)) {
-                Ok(s) => {
-                    s.set_nodelay(true).ok();
-                    // The app answers within 60 s (its own timeout); leave headroom.
-                    s.set_read_timeout(Some(Duration::from_secs(90))).ok();
-                    let read = s.try_clone()?;
-                    self.conn = Some((BufReader::new(read), s));
-                    return Ok(());
-                }
-                Err(e) => last = e,
-            }
-        }
-        Err(last)
+        let addr = self.addr.strip_prefix("localhost:").map(|p| format!("127.0.0.1:{p}"));
+        let endpoint = addr
+            .as_deref()
+            .unwrap_or(&self.addr)
+            .parse::<SocketAddr>()
+            .ok()
+            .filter(|sa| sa.ip().is_loopback())
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "expected a loopback address and port"))?;
+        let mut stream = TcpStream::connect_timeout(&endpoint, Duration::from_millis(800))?;
+        stream.set_nodelay(true)?;
+        self.key.connect(&mut stream)?;
+        // The app answers within 60 s. Reauthenticate every new socket before sending any commands.
+        stream.set_read_timeout(Some(Duration::from_secs(90)))?;
+        self.conn = Some((BufReader::new(stream.try_clone()?), stream));
+        Ok(())
     }
 
     fn roundtrip(&mut self, line: &str) -> std::io::Result<String> {

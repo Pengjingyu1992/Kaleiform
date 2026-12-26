@@ -1,4 +1,4 @@
-//! Local bridge management. Authentication and per-command grants are separate backend work.
+//! Local bridge management. Share a pairing key only on an explicit local copy action.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -15,17 +15,19 @@ pub struct ControlStatus {
     pub running: AtomicBool,
     pub paused: AtomicBool,
     pub connections: AtomicUsize,
+    copy_key: Box<dyn Fn() -> String + Send + Sync>,
     shutdown: std::sync::Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
 }
 
 impl ControlStatus {
-    pub fn new(port: u16) -> Arc<Self> {
+    pub fn new(port: u16, copy_key: Box<dyn Fn() -> String + Send + Sync>) -> Arc<Self> {
         Arc::new(Self {
             port,
             address: format!("127.0.0.1:{port}"),
             running: AtomicBool::new(true),
             paused: AtomicBool::new(false),
             connections: AtomicUsize::new(0),
+            copy_key,
             shutdown: Default::default(),
         })
     }
@@ -195,24 +197,36 @@ fn connections(app: &mut VectorcraftApp, ui: &mut Ui) {
         ui.colored_label(t.error, crate::i18n::msg(error));
     }
     ui.add_space(12.0);
-    ui.add(egui::Label::new(egui::RichText::new(tl!("Client identity is not verified by this bridge.")).size(13.0).color(t.text)));
+    ui.add(egui::Label::new(
+        egui::RichText::new(tl!("A pairing key grants full access to this bridge. Only share it with trusted clients.")).size(13.0).color(t.text),
+    ));
     ui.label(
         egui::RichText::new(tl!("Connected clients can read and edit documents. Their model service may receive returned content."))
             .size(13.0)
             .color(t.text),
     );
     if running && let (Some(cli), Some(s)) = (&app.services.mcp_cli, &monitor) {
-        let config = json!({"mcpServers": {"kaleiform": {"command": cli, "args": ["mcp", "--connect", &s.address]}}});
-        let config = serde_json::to_string_pretty(&config).unwrap_or_default();
+        let config = client_config(cli, s, false);
         ui.add_space(12.0);
         widgets::section_header(ui, tl!("Client Configuration"));
         egui::ScrollArea::both().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
             ui.add(egui::Label::new(egui::RichText::new(&config).monospace()).selectable(true).extend());
         });
-        if widgets::command_button(ui, "copy", tl!("Copy Configuration"), egui::vec2(150.0, 28.0), false).clicked() {
-            ui.ctx().copy_text(config);
+        if widgets::command_button(ui, "copy", tl!("Copy with pairing key"), egui::vec2(220.0, 28.0), false).clicked()
+            && s.running.load(Ordering::Relaxed)
+        {
+            ui.ctx().copy_text(client_config(cli, s, true));
         }
     }
+}
+
+fn client_config(cli: &str, status: &ControlStatus, include_key: bool) -> String {
+    let key = if include_key && status.running.load(Ordering::Relaxed) { (status.copy_key)() } else { "<redacted>".to_string() };
+    let config = json!({"mcpServers": {"kaleiform": {
+        "command": cli, "args": ["mcp", "--connect", &status.address],
+        "env": {"KALEIFORM_CONTROL_TOKEN": key}
+    }}});
+    serde_json::to_string_pretty(&config).unwrap_or_default()
 }
 
 fn activity(app: &mut VectorcraftApp, ui: &mut Ui) {
@@ -268,7 +282,7 @@ mod tests {
         }
         let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), Default::default());
         let ctx = Context::default();
-        let status = ControlStatus::new(7979);
+        let status = ControlStatus::new(7979, Box::new(String::new));
         status.paused.store(true, Ordering::Relaxed);
         app.services.control_status = Some(status.clone());
         app.mcp.open = true;
@@ -295,6 +309,16 @@ mod tests {
     }
 
     #[test]
+    fn config_preview_and_stopped_bridge_do_not_export_the_key() {
+        let status = ControlStatus::new(7979, Box::new(|| "synthetic-pairing-key".into()));
+        assert!(!client_config("cli", &status, false).contains("synthetic-pairing-key"));
+        let config: serde_json::Value = serde_json::from_str(&client_config("cli", &status, true)).unwrap();
+        assert_eq!(config["mcpServers"]["kaleiform"]["env"]["KALEIFORM_CONTROL_TOKEN"], "synthetic-pairing-key");
+        status.stop();
+        assert!(!client_config("cli", &status, true).contains("synthetic-pairing-key"));
+    }
+
+    #[test]
     fn activity_is_bounded_and_never_contains_request_parameters() {
         let mut state = State::default();
         for _ in 0..200 {
@@ -310,7 +334,7 @@ mod tests {
     fn paused_and_stopped_bridges_refuse_all_control_requests() {
         let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), Default::default());
         let ctx = Context::default();
-        let status = ControlStatus::new(7979);
+        let status = ControlStatus::new(7979, Box::new(String::new));
         app.services.control_status = Some(status.clone());
         for stopped in [false, true] {
             status.running.store(!stopped, Ordering::Relaxed);

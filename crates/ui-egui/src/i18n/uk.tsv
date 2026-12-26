@@ -3769,12 +3769,12 @@ axis	Both	Обидві
 	Stop Bridge	Зупинити міст
 	Start Local Bridge	Запустити локальний міст
 	Client Configuration	Налаштування клієнта
-	Copy Configuration	Скопіювати налаштування
+	Copy with pairing key	Копіювати з ключем
 	No requests yet	Запитів ще немає
 	Succeeded	Успішно
 	Failed	Помилка
 	Accepted	Прийнято
-	Client identity is not verified by this bridge.	Цей міст не перевіряє особу клієнта.
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	Ключ сполучення надає повний доступ до мосту. Передавайте його лише надійним клієнтам.
 	Connected clients can read and edit documents. Their model service may receive returned content.	Підключені клієнти можуть читати й редагувати документи. Повернений вміст може передаватися їхньому сервісу моделей.
 	Other Request	Інший запит
 	Port	Порт

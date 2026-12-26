@@ -34,6 +34,8 @@ md-5 = { version = "0.10", default-features = false }
 sha2 = { version = "0.10", default-features = false }
 
 [dev-dependencies]
+# The PDF fixtures use draw_text. The exporter passes pre-shaped glyphs.
+krilla = { workspace = true, features = ["simple-text"] }
 vectorcraft-testkit = { workspace = true }
 # A variable font built in code (no font file is committed).
 vectorcraft-text = { workspace = true, features = ["test-fonts"] }

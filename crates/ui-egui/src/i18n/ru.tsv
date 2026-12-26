@@ -3784,12 +3784,12 @@ axis	Both	Оба
 	Stop Bridge	Остановить мост
 	Start Local Bridge	Запустить локальный мост
 	Client Configuration	Настройка клиента
-	Copy Configuration	Скопировать настройки
+	Copy with pairing key	Копировать с ключом
 	No requests yet	Запросов пока нет
 	Succeeded	Успешно
 	Failed	Ошибка
 	Accepted	Принято
-	Client identity is not verified by this bridge.	Этот мост не проверяет личность клиента.
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	Ключ сопряжения даёт полный доступ к мосту. Передавайте его только доверенным клиентам.
 	Connected clients can read and edit documents. Their model service may receive returned content.	Подключённые клиенты могут читать и изменять документы. Возвращённые данные могут передаваться их сервису моделей.
 	Other Request	Другой запрос
 	Port	Порт

@@ -18,6 +18,7 @@ windows7 = ["eframe/glow"]
 
 [dependencies]
 vectorcraft-engine = { workspace = true }
+vectorcraft-mcp = { workspace = true }
 vectorcraft-ui-egui = { workspace = true }
 vectorcraft-text = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wayland", "x11"] }

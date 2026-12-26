@@ -2688,3 +2688,5 @@
 	Drag to preview smoothing. Enter applies it; Esc cancels.	Arraste para visualizar a suavização. Enter aplica; Esc cancela.
 	Select vector paths to smooth them with this slider.	Selecione caminhos vetoriais para suavizá-los com este controle.
 @msg	Too many anchors for live smoothing. Select fewer paths.	Há pontos de ancoragem demais para suavizar em tempo real. Selecione menos caminhos.
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	A chave de pareamento dá acesso total à ponte. Compartilhe-a apenas com clientes confiáveis.
+	Copy with pairing key	Copiar com chave de pareamento

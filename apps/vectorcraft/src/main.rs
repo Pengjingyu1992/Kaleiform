@@ -5,7 +5,7 @@
 //! `--in-window-menus` (or `VECTORCRAFT_IN_WINDOW_MENUS=1`) keeps the menus inside the window on
 //! macOS instead of the macOS menu bar (`mac_menu`).
 //!
-//! `--control <port>` (or `VECTORCRAFT_CONTROL_PORT`) starts a localhost JSON-lines control server:
+//! `--control <port>` (or `VECTORCRAFT_CONTROL_PORT`) requires KALEIFORM_CONTROL_TOKEN and starts an authenticated loopback server:
 //! `{"id":1,"method":"ui.inspect","params":{}}` → `{"id":1,"ok":true,"result":…}`.
 //! See `vectorcraft_ui_egui::control` for the methods.
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
@@ -621,7 +621,7 @@ fn main() -> std::process::ExitCode {
                 }
                 app.integrated_titlebar = cfg!(target_os = "macos");
                 app.custom_titlebar = CUSTOM_TITLEBAR;
-                app.services.start_control = Some(Box::new(control_server::start));
+                app.services.start_control = Some(Box::new(control_server::start_from_panel));
                 app.services.mcp_cli = std::env::current_exe()
                     .ok()
                     .map(|p| p.with_file_name("vectorcraft-cli"))

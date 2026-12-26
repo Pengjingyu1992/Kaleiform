@@ -60,8 +60,8 @@ vectorcraft-cli — Kaleiform automation
 
 USAGE:
   vectorcraft-cli mcp [--connect ADDR | --headless]
-      Run the MCP server on stdio. Default: connect to a running app at 127.0.0.1:7979
-      (vectorcraft --control 7979), falling back to a headless in-process session.
+      Run MCP on stdio. Live connections require KALEIFORM_CONTROL_TOKEN on both ends.
+      Without flags: headless unless a key is supplied, then connect to 127.0.0.1:7979.
 
   vectorcraft-cli run [--in FILE] [--cmd ID [--params JSON]]... [--export FILE]... [--scale N]
       Headless batch: open FILE (any readable format) or start a new document, run commands in
@@ -148,14 +148,11 @@ fn mcp(args: &[String]) -> Result<(), String> {
     }
     let backend: Box<dyn Backend> = if headless {
         Box::new(Headless::with_document())
-    } else if let Some(addr) = connect {
-        // Explicit address: fail loudly if the app isn't there.
-        Box::new(Remote::connect(&addr).map_err(|e| format!("cannot connect to {addr}: {e}"))?)
+    } else if connect.is_some() || std::env::var_os(vectorcraft_mcp::pairing::TOKEN_ENV).is_some() {
+        let addr = connect.as_deref().unwrap_or(DEFAULT_ADDR);
+        Box::new(Remote::connect(addr).map_err(|e| format!("cannot connect to {addr}: {e}"))?)
     } else {
-        match Remote::connect(DEFAULT_ADDR) {
-            Ok(r) => Box::new(r),
-            Err(_) => Box::new(Headless::with_document()),
-        }
+        Box::new(Headless::with_document())
     };
     eprintln!("vectorcraft-cli: MCP server on stdio ({})", backend.describe());
     // The binary owns the logger, not the library: installing one here keeps an embedder that

@@ -11,8 +11,10 @@ It has two backends:
 | **Remote** | `vectorcraft-cli mcp --connect 127.0.0.1:7979` (the app must run with `vectorcraft --control 7979`) | Everything. Tool calls are forwarded over the [control protocol](control-protocol.md), so you watch the app change live. |
 | **Headless** | `vectorcraft-cli mcp --headless` | An in-process engine session with a CPU renderer. Everything except the UI-only tools (`inspect_ui`, `type_text`, `open_panel`, `screenshot {window:true}`). |
 
-With no flag, the server tries `127.0.0.1:7979` and falls back to headless. Logs go to stderr; stdout carries
-only protocol messages.
+Live sessions require the same `KALEIFORM_CONTROL_TOKEN` in the desktop and CLI environments.
+Use [pairing](control-protocol.md#pairing) or copy a session configuration from MCP Connections.
+With no flag and no key the CLI runs headless. With a key it connects to `127.0.0.1:7979`.
+A failed live connection returns an error. Logs go to stderr and stdout carries only protocol messages.
 
 ## Build and register
 
@@ -21,7 +23,7 @@ cargo build --release -p vectorcraft-cli
 claude mcp add vectorcraft -- "$PWD/target/release/vectorcraft-cli" mcp
 # or pin a mode:
 claude mcp add vectorcraft-headless -- "$PWD/target/release/vectorcraft-cli" mcp --headless
-claude mcp add vectorcraft-app -- "$PWD/target/release/vectorcraft-cli" mcp --connect 127.0.0.1:7979
+# For live access use the session configuration copied from the running app.
 ```
 
 Other clients use the same command in their JSON config:
@@ -30,7 +32,7 @@ Other clients use the same command in their JSON config:
 {"mcpServers": {"vectorcraft": {"command": "/abs/path/target/release/vectorcraft-cli", "args": ["mcp"]}}}
 ```
 
-For a live session, start the app first: `cargo run --release -p vectorcraft -- --control 7979`.
+Use the matching CLI for live sessions. Old clients cannot authenticate.
 
 ## Protocol
 

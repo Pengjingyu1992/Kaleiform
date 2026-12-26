@@ -3782,12 +3782,12 @@ axis	Both	Ambos
 	Stop Bridge	Detener puente
 	Start Local Bridge	Iniciar puente local
 	Client Configuration	Configuración del cliente
-	Copy Configuration	Copiar configuración
+	Copy with pairing key	Copiar con clave de vinculación
 	No requests yet	Todavía no hay solicitudes
 	Succeeded	Correcto
 	Failed	Error
 	Accepted	Aceptado
-	Client identity is not verified by this bridge.	Este puente no verifica la identidad del cliente.
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	La clave de vinculación da acceso completo al puente. Compártela solo con clientes de confianza.
 	Connected clients can read and edit documents. Their model service may receive returned content.	Los clientes conectados pueden leer y editar documentos. Su servicio de modelos puede recibir el contenido devuelto.
 	Other Request	Otra solicitud
 	Port	Puerto

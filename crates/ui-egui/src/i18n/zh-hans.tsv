@@ -3499,12 +3499,12 @@ axis	Both	两者
 	Stop Bridge	停止接口
 	Start Local Bridge	启动本地接口
 	Client Configuration	客户端配置
-	Copy Configuration	复制配置
+	Copy with pairing key	复制配置（含配对密钥）
 	No requests yet	暂无请求
 	Succeeded	成功
 	Failed	失败
 	Accepted	已接收
-	Client identity is not verified by this bridge.	此接口尚未验证客户端身份。
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	配对密钥可授予此接口的全部权限。请仅与可信客户端共享。
 	Connected clients can read and edit documents. Their model service may receive returned content.	连接的客户端可读取和编辑文档，返回的内容可能发送给其模型服务。
 @msg	Local bridge is unavailable	本地接口不可用
 @msg	Local bridge is already running	本地接口已在运行

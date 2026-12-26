@@ -78,11 +78,12 @@ def owned_window(pid):
     }
 
 
-def client(port, method, params=None):
+def paired_call(pair, key, port, method, params=None):
     with socket.create_connection(("127.0.0.1", port), timeout=3) as connection:
         connection.settimeout(15)
         connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         with connection.makefile("rwb") as stream:
+            pair(stream, key)
             stream.write(json.dumps({"id": 770, "method": method, "params": params or {}}).encode() + b"\n")
             stream.flush()
             reply = json.loads(stream.readline())
@@ -113,7 +114,7 @@ def main():
     source = source.replace(
         marker,
         '                    if not reply.get("ok") and method == "ui.screenshot":\n'
-        "                        capture_failure_diagnostic(proc, port, reply)\n" + marker,
+        "                        capture_failure_diagnostic(proc, port, reply, key)\n" + marker,
     )
     smoke = {"__file__": str(smoke_path), "__name__": "capture_diagnostic_smoke"}
     exec(compile(source, str(smoke_path), "exec"), smoke)
@@ -128,7 +129,7 @@ def main():
     }
     previous_power = None
 
-    def state(port):
+    def state(client, port):
         value = client(port, "ui.inspect")
         result = {
             k: value.get(k) for k in ("window", "windowState", "perf", "canvasRaster", "graphicsAdapter")
@@ -137,12 +138,16 @@ def main():
         result["typography"] = value.get("typography")
         return result
 
-    def diagnose(process, port, reply):
+    def diagnose(process, port, reply, key):
         nonlocal previous_power
+
+        def client(port, method, params=None):
+            return paired_call(smoke["pair"], key, port, method, params)
+
         summary["firstFailure"] = reply
         try:
             summary["nativeWindow"] = owned_window(process.pid)
-            summary["state"] = state(port)
+            summary["state"] = state(client, port)
         except Exception as error:
             summary["stateError"] = type(error).__name__ + ": " + str(error)[:600]
 
@@ -177,11 +182,11 @@ def main():
         try:
             client(port, "ui.render", {"path": str(args.output / "recovery-artboard.png")})
             summary["artboardRender"] = True
-            current = state(port)
+            current = state(client, port)
             width, height = current["window"]
             client(port, "ui.resize", {"width": max(640, width - 32), "height": max(480, height - 32)})
             attempt("after-real-resize", False)
-            summary["finalState"] = state(port)
+            summary["finalState"] = state(client, port)
             summary["finalNativeWindow"] = owned_window(process.pid)
         except Exception as error:
             summary["laterError"] = type(error).__name__ + ": " + str(error)[:600]

@@ -1,7 +1,7 @@
 //! Loopback JSON-lines control server: one request per line, one reply per line.
 //! This is the transport the MCP server (`vectorcraft mcp --connect`) wraps.
 //!
-//! The server only ever reads requests: a line that is not a JSON object with a string `method`
+//! After mutual authentication the server only reads requests: a line that is not a JSON object with a string `method`
 //! (an HTTP request line from a browser's cross-origin `fetch`, a stray `nc`, binary junk) gets
 //! one error reply and the connection is closed, so nothing after it is executed. Lines are
 //! bounded ([`MAX_LINE`]) and so is the number of open connections ([`MAX_CONNECTIONS`]); junk
@@ -16,6 +16,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use vectorcraft_mcp::pairing::Secret;
 use vectorcraft_ui_egui::ControlRequest;
 use vectorcraft_ui_egui::mcp_panel::ControlStatus;
 
@@ -26,6 +27,15 @@ pub const MAX_LINE: usize = 4 * 1024 * 1024;
 pub const MAX_CONNECTIONS: usize = 16;
 
 pub fn start(port: u16, ctx: egui::Context) -> Result<(Receiver<ControlRequest>, Arc<ControlStatus>), String> {
+    start_with_key(port, ctx, Secret::from_env().map_err(|e| e.to_string())?)
+}
+
+// Manual starts get a fresh key each time. Never reuse a previous listener's credentials.
+pub fn start_from_panel(port: u16, ctx: egui::Context) -> Result<(Receiver<ControlRequest>, Arc<ControlStatus>), String> {
+    start_with_key(port, ctx, Secret::generate().map_err(|e| e.to_string())?)
+}
+
+fn start_with_key(port: u16, ctx: egui::Context, key: Secret) -> Result<(Receiver<ControlRequest>, Arc<ControlStatus>), String> {
     let (tx, rx) = channel::<ControlRequest>();
     let listener = match TcpListener::bind(("127.0.0.1", port)) {
         Ok(l) => l,
@@ -35,14 +45,16 @@ pub fn start(port: u16, ctx: egui::Context) -> Result<(Receiver<ControlRequest>,
         }
     };
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let status = ControlStatus::new(listener.local_addr().map_err(|e| e.to_string())?.port());
+    let key = Arc::new(key);
+    let copy_key = key.clone();
+    let status = ControlStatus::new(listener.local_addr().map_err(|e| e.to_string())?.port(), Box::new(move || copy_key.to_hex()));
     let monitor = status.clone();
-    eprintln!("vectorcraft: control server listening on 127.0.0.1:{port}");
-    std::thread::spawn(move || accept_loop(listener, tx, ctx, monitor));
+    eprintln!("vectorcraft: control server listening on {}", status.address);
+    std::thread::spawn(move || accept_loop(listener, tx, ctx, monitor, key));
     Ok((rx, status))
 }
 
-fn accept_loop(listener: TcpListener, tx: Sender<ControlRequest>, ctx: egui::Context, status: Arc<ControlStatus>) {
+fn accept_loop(listener: TcpListener, tx: Sender<ControlRequest>, ctx: egui::Context, status: Arc<ControlStatus>, key: Arc<Secret>) {
     let sockets = Arc::new(Mutex::new(std::collections::BTreeMap::<usize, TcpStream>::new()));
     let shutdown = sockets.clone();
     status.set_shutdown(Box::new(move || {
@@ -88,9 +100,12 @@ fn accept_loop(listener: TcpListener, tx: Sender<ControlRequest>, ctx: egui::Con
             let _ = stream.shutdown(std::net::Shutdown::Both);
         }
         let sockets = sockets.clone();
+        let key = key.clone();
         ctx.request_repaint();
         std::thread::spawn(move || {
-            serve(stream, &tx, &ctx, &monitor);
+            if key.accept(&mut stream).is_ok() {
+                serve(stream, &tx, &ctx, &monitor);
+            }
             sockets.lock().unwrap_or_else(|e| e.into_inner()).remove(&socket_id);
             monitor.connections.fetch_sub(1, Ordering::SeqCst);
             ctx.request_repaint();
@@ -214,10 +229,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unpaired_connections_never_dispatch_and_new_sockets_require_pairing() {
+        let key = Secret::generate().unwrap();
+        let (rx, status) = start_with_key(0, egui::Context::default(), Secret::parse(&key.to_hex()).unwrap()).unwrap();
+        let socket = || TcpStream::connect(&status.address).unwrap();
+        let mut first = socket();
+        key.connect(&mut first).unwrap();
+        drop(first);
+        let mut wrong = socket();
+        assert!(Secret::generate().unwrap().connect(&mut wrong).is_err());
+        drop(wrong);
+        let mut unpaired = socket();
+        unpaired.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        writeln!(unpaired, "{}", json!({"method": "ui.inspect"})).unwrap();
+        let result = unpaired.read(&mut [0]);
+        assert!(matches!(result, Ok(0)) || result.is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionReset));
+        assert!(rx.try_recv().is_err());
+        let mut paired = socket();
+        key.connect(&mut paired).unwrap();
+        writeln!(paired, "{}", json!({"method": "document.inspect"})).unwrap();
+        let req = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert_eq!(req.method, "document.inspect");
+        req.reply.send(json!({"ok":true})).unwrap();
+        status.stop();
+    }
+
+    #[test]
     fn stopping_bridge_closes_registered_connections_and_releases_the_listener() {
         let ctx = egui::Context::default();
-        let (rx, status) = start(0, ctx).unwrap();
+        let key = Secret::generate().unwrap();
+        let (rx, status) = start_with_key(0, ctx, Secret::parse(&key.to_hex()).unwrap()).unwrap();
         let mut client = TcpStream::connect(&status.address).unwrap();
+        key.connect(&mut client).unwrap();
         client.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
         writeln!(client, "{}", json!({"method": "ui.inspect"})).unwrap();
         let req = rx.recv_timeout(Duration::from_secs(3)).unwrap();
@@ -379,9 +422,9 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         listener.set_nonblocking(true).unwrap();
         let (tx, _rx) = channel::<ControlRequest>();
-        let status = ControlStatus::new(addr.port());
+        let status = ControlStatus::new(addr.port(), Box::new(String::new));
         let monitor = status.clone();
-        let server = std::thread::spawn(move || accept_loop(listener, tx, egui::Context::default(), monitor));
+        let server = std::thread::spawn(move || accept_loop(listener, tx, egui::Context::default(), monitor, Arc::new(Secret::generate().unwrap())));
         // Idle connections are accepted in order and held open.
         let held: Vec<TcpStream> = (0..16).map(|_| TcpStream::connect(addr).unwrap()).collect();
         let mut extra = TcpStream::connect(addr).unwrap();

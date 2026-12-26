@@ -373,7 +373,8 @@ fn fake_app() -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let h = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
+        let (mut stream, _) = listener.accept().unwrap();
+        crate::pairing::Secret::parse(&"ab".repeat(32)).unwrap().accept(&mut stream).unwrap();
         let mut out = stream.try_clone().unwrap();
         let mut seen = vec![];
         for line in BufReader::new(stream).lines() {
@@ -397,7 +398,7 @@ fn fake_app() -> (String, std::thread::JoinHandle<Vec<Value>>) {
 #[test]
 fn remote_forwards_methods() {
     let (addr, h) = fake_app();
-    let mut s = Server::new(Box::new(Remote::connect(&addr).unwrap()));
+    let mut s = Server::new(Box::new(Remote::with_secret(&addr, crate::pairing::Secret::parse(&"ab".repeat(32)).unwrap()).unwrap()));
     let r = call(&mut s, 1, "inspect_document", json!({}));
     assert!(text_of(&r).contains("Remote"));
     let r = call(&mut s, 2, "run_command", json!({"command": "object.group"}));
@@ -422,7 +423,7 @@ fn remote_connect_fails_fast() {
     held.bind(&std::net::SocketAddr::from(([127, 0, 0, 1], 0)).into()).unwrap();
     let port = held.local_addr().unwrap().as_socket().unwrap().port();
     let start = std::time::Instant::now();
-    assert!(Remote::connect(&format!("127.0.0.1:{port}")).is_err());
+    assert!(Remote::with_secret(&format!("127.0.0.1:{port}"), crate::pairing::Secret::generate().unwrap()).is_err());
     assert!(start.elapsed() < std::time::Duration::from_secs(5), "took {:?}", start.elapsed());
     // Nothing else could listen there meanwhile.
     assert!(std::net::TcpListener::bind(format!("127.0.0.1:{port}")).is_err());

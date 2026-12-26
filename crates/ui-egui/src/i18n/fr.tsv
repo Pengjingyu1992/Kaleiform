@@ -3797,12 +3797,12 @@ axis	Both	Les deux
 	Stop Bridge	Arrêter la passerelle
 	Start Local Bridge	Démarrer la passerelle locale
 	Client Configuration	Configuration du client
-	Copy Configuration	Copier la configuration
+	Copy with pairing key	Copier avec la clé de jumelage
 	No requests yet	Aucune requête pour le moment
 	Succeeded	Réussi
 	Failed	Échec
 	Accepted	Accepté
-	Client identity is not verified by this bridge.	Cette passerelle ne vérifie pas l’identité du client.
+	A pairing key grants full access to this bridge. Only share it with trusted clients.	La clé de jumelage donne un accès complet au pont. Ne la partagez qu’avec des clients de confiance.
 	Connected clients can read and edit documents. Their model service may receive returned content.	Les clients connectés peuvent lire et modifier les documents. Leur service de modèles peut recevoir le contenu renvoyé.
 	Other Request	Autre requête
 	Port	Port
