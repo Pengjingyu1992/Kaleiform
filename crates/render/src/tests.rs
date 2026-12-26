@@ -144,6 +144,41 @@ fn hidden_and_culled() {
 }
 
 #[test]
+fn dense_layer_culling_matches_the_normal_walk_after_zoom_pan_and_edits() {
+    let mut doc = Document::new(1200.0, 900.0);
+    let layer = doc.layers[0].id;
+    for i in 0..1100 {
+        let x = (i % 50) as f64 * 15.0;
+        let y = (i / 50) as f64 * 15.0;
+        let mut n = rect_node(&mut doc, Rect::new(x, y, x + 16.0, y + 12.0), Paint::solid(Color::BLACK), Paint::None, 0.0);
+        n.opacity = 0.5;
+        doc.insert(Some(layer), usize::MAX, n).unwrap();
+    }
+    let mut fast = Renderer::new();
+    let mut reference = Renderer::new();
+    // Hiding a nonexistent node forces the ordinary per-node walk with identical artwork.
+    let ordinary = RenderOptions { hidden: vec![NodeId(u64::MAX)], ..Default::default() };
+    let mut check = |doc: &Document, view: Affine| {
+        let actual = fast.render(doc, 253, 157, view, &RenderOptions::default());
+        let expected = reference.render(doc, 253, 157, view, &ordinary);
+        assert_eq!(actual.pixels.len(), 253 * 157 * 4);
+        assert!(actual.pixels == expected.pixels);
+        assert_eq!((fast.stats.culled, fast.stats.drawn), (reference.stats.culled, reference.stats.drawn));
+    };
+    for x in [0.0, 5.5, 10.0, 20.0, 25.25, 600.0] {
+        check(&doc, Affine::scale(6.4) * Affine::translate((-x, -18.0)));
+    }
+    let original = doc.clone();
+    let n = rect_node(&mut doc, Rect::new(2.0, 1.0, 100.0, 120.0), Paint::solid(Color::rgb(1.0, 0.0, 0.0)), Paint::None, 0.0);
+    let id = n.id;
+    doc.insert(Some(layer), 0, n).unwrap();
+    check(&doc, Affine::IDENTITY);
+    doc.node_mut(id).unwrap().visible = false;
+    check(&doc, Affine::IDENTITY);
+    check(&original, Affine::IDENTITY);
+}
+
+#[test]
 fn view_transform_zooms() {
     let mut d = Document::new(100.0, 100.0);
     let n = rect_node(&mut d, Rect::new(0.0, 0.0, 10.0, 10.0), Paint::solid(Color::BLACK), Paint::None, 0.0);

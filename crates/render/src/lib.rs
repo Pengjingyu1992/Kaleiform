@@ -276,6 +276,9 @@ struct SliceEntry {
 struct GeomEntry {
     node: Arc<Node>,
     bounds: Option<Rect>,
+    /// In paint order, only for large runs of visible, non-guide paths. The owning
+    /// Arc makes this list immutable across pans and invalidates it on any child edit.
+    path_bounds: Option<Arc<Vec<Rect>>>,
     path: Option<Arc<BezPath>>,
     stamp: u64,
 }
@@ -545,14 +548,23 @@ impl Renderer {
             self.draw_page(&mut ctx, f);
         }
         ctx.flush();
-        let mut pm = Pixmap::new(w, h);
-        ctx.render(&mut pm, &mut self.resources);
+        // Render straight into the returned RGBA buffer. A 2880x1800 view otherwise
+        // allocates and copies a second 20 MiB buffer for every pan and zoom.
+        let mut pixels = vec![0; usize::from(w) * usize::from(h) * 4];
+        if let Some(target) = vello_cpu::PixmapMut::new(w, h, &mut pixels) {
+            ctx.render(target, &mut self.resources);
+        } else {
+            // Retain the owned-pixmap path if the backend ever requires a different layout.
+            let mut pm = Pixmap::new(w, h);
+            ctx.render(&mut pm, &mut self.resources);
+            pixels = pm.data_as_u8_slice().to_vec();
+        }
         if threads == 0 {
             self.ctx_st = Some(ctx);
         } else {
             self.ctx = Some(ctx);
         }
-        pm.data_as_u8_slice().to_vec()
+        pixels
     }
 
     /// The page's art: the layers (or the pattern being edited), inside the page group when the
@@ -658,21 +670,37 @@ impl Renderer {
             e.stamp = self.stamp;
             return e.bounds;
         }
+        let mut path_bounds = None;
         let b = match &a.kind {
             NodeKind::Layer { children, clip: false, .. } | NodeKind::Group { children, clip: false } if !fx::has_object_fx(a) => {
                 let mut acc: Option<Rect> = None;
+                // Reuse the bounds calculated for the union. Small or mixed groups
+                // keep using the ordinary per-node walk.
+                let mut run = (children.len() >= 256).then(|| Vec::with_capacity(children.len()));
                 // An Image Trace object's hidden source image shows in some of its views.
                 let source = a.trace.is_some().then(|| children.first()).flatten();
                 for c in children {
                     if c.visible || source.is_some_and(|s| Arc::ptr_eq(s, c)) {
-                        acc = vectorcraft_geom::union_opt(acc, self.bounds_of(c));
+                        let bounds = self.bounds_of(c);
+                        acc = vectorcraft_geom::union_opt(acc, bounds);
+                        if let (Some(list), Some(b)) = (&mut run, bounds)
+                            && c.visible
+                            && matches!(c.kind, NodeKind::Path { guide: false, .. })
+                        {
+                            list.push(b);
+                        } else {
+                            run = None;
+                        }
+                    } else {
+                        run = None;
                     }
                 }
+                path_bounds = run.map(Arc::new);
                 acc
             }
             _ => brush_fx::cull_bounds(a),
         };
-        self.geom.insert(key, GeomEntry { node: a.clone(), bounds: b, path: None, stamp: self.stamp });
+        self.geom.insert(key, GeomEntry { node: a.clone(), bounds: b, path_bounds, path: None, stamp: self.stamp });
         b
     }
 
@@ -722,7 +750,7 @@ impl Renderer {
         }
         let p = Arc::new(a.path_data()?.to_bezpath());
         let bounds = self.bounds_of(a);
-        self.geom.insert(key, GeomEntry { node: a.clone(), bounds, path: Some(p.clone()), stamp: self.stamp });
+        self.geom.insert(key, GeomEntry { node: a.clone(), bounds, path_bounds: None, path: Some(p.clone()), stamp: self.stamp });
         Some(p)
     }
 
@@ -904,6 +932,26 @@ impl Renderer {
                 self.draw_trace_view(ctx, f, children, n.trace_view(), knockout)
             }
             NodeKind::Layer { children, clip: false, .. } | NodeKind::Group { children, clip: false } => {
+                // Skip offscreen paths by scanning contiguous bounds instead of
+                // touching every node and probing the geometry map for each one.
+                // Visible candidates still go through the full drawing path.
+                if !knockout
+                    && f.opts.hidden.is_empty()
+                    && let Some(entry) = self.geom.get(&(n as *const Node as usize))
+                    && std::ptr::eq(Arc::as_ptr(&entry.node), n)
+                    && let Some(bounds) = entry.path_bounds.clone()
+                    && bounds.len() == children.len()
+                {
+                    let pad = f.px * 2.0;
+                    for (child, b) in children.iter().zip(bounds.iter()) {
+                        if rects_overlap(b.inflate(pad, pad), f.visible) {
+                            self.draw_arc(ctx, f, child);
+                        } else {
+                            self.stats.culled += 1;
+                        }
+                    }
+                    return;
+                }
                 self.draw_children(ctx, f, children, knockout)
             }
             NodeKind::Group { children, clip: true } | NodeKind::Layer { children, clip: true, .. } if f.opts.outline => {
